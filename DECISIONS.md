@@ -72,3 +72,73 @@ surfaces exist behind indirection.
 `noImplicitOverride` and `noFallthroughCasesInSwitch` on top of `strict`. The first matters for
 the vision code, where pixel-buffer indexing is everywhere; the last matters for the timer state
 machine, whose transitions are exhaustive `switch` statements.
+
+## Phase 2 — Foundations
+
+### D10. `SettingsService` is the only Electron-aware part of persistence
+
+Everything that decides what a valid setting _is_ — the schema, the defaults, the migration chain
+and the repair logic — lives in `src/shared/schema/`, which imports nothing from Electron or Node.
+`SettingsService` is a thin shell around `electron-store` that treats the store as a dumb blob:
+it reads one key, hands the raw value to `parseSettings`, and writes the result back.
+
+The payoff is that the entire persistence contract is unit-testable in plain Node with a
+seven-line fake store, including the failure modes that matter — a locked file, a truncated file,
+a store written by a future version. `tests/unit/settings-service.test.ts` covers all of them
+without launching an app.
+
+### D11. A corrupt store is repaired field by field, not discarded
+
+The obvious implementation of "fall back to defaults" throws away every setting the user has ever
+changed because one number went bad. `parseSettings` instead validates each key on its own and
+recurses one level into nested sections, so a corrupt `timer.breakSeconds` costs the user that one
+field and nothing else. Repaired paths are returned to the caller and logged by name.
+
+Verified against a real launch: hand-corrupting `timer.workMinutes` and the whole `overlay`
+section in `settings.json` left `theme: dark` intact and logged
+`Repaired invalid settings: timer.workMinutes, overlay`.
+
+### D12. Settings paths reject inherited keys and over-deep paths
+
+Settings paths arrive over IPC as plain strings, and the first implementation resolved
+`__proto__` to `Object.prototype` (making it look like a valid path) and silently accepted
+`timer.workMinutes.extra` by ignoring the third segment. `splitPath` now rejects anything that is
+not one or two non-empty segments, and shape lookups go through `Object.hasOwn`. Both cases are
+covered by tests in `tests/unit/settings-schema.test.ts` and at the IPC boundary in
+`tests/integration/ipc-contract.test.ts`.
+
+### D13. Channels are declared per phase, and the registry asserts completeness at startup
+
+`src/shared/ipc/channels.ts` lists only channels that have a handler today; each phase adds its
+own. `IpcRegistry.assertComplete()` runs at the end of bootstrap and throws if any declared
+channel was left unhandled, which turns "the renderer gets a rejected promise three screens deep"
+into "the app refuses to start". Two type-level assertions in `contract.ts` keep the channel enum
+and the contract map from drifting apart in either direction.
+
+### D14. `app:getInfo` replaces `app:getVersion` and `app:getPlatform`
+
+SPEC.md §10 lists the two separately. Version, platform, Electron and Chrome versions are always
+wanted together (the About page shows all four) and never change during a run, so one round trip
+returns an `AppInfo` record instead of two.
+
+### D15. `settings:set` carries its value unvalidated across the wire, on purpose
+
+The registry validates every payload with Zod before a handler sees it, but the schema for a
+settings _value_ depends on which path is being written. So the channel schema checks that `path`
+is a real settings path and lets `value` through, and `SettingsService.set` re-validates it
+against the schema for that exact path, rejecting the write if it fails. Validation still happens
+before anything is stored — it just happens one layer in, where the path is known.
+
+### D16. `IpcChannel` is a frozen object, not a `const enum`
+
+SPEC.md §4 asks for a `const enum`. TypeScript's `const enum` is incompatible with
+`isolatedModules`, which every bundler in this stack requires. A frozen object with
+`as const` plus a derived union type gives the same call-site ergonomics and the same exhaustive
+union, and it survives being imported across the main/preload/renderer boundary.
+
+### D17. Services that touch `screen` or `powerMonitor` are built inside `start()`
+
+Constructing `DisplayService` at module scope crashed the app on launch: Electron's `screen`
+module throws if it is touched before the `ready` event. `src/main/index.ts` therefore builds the
+window manager and the IPC registry at module scope (both are inert until used) and everything
+else inside `start()`, which runs after `app.whenReady()`.

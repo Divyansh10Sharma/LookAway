@@ -1,0 +1,33 @@
+/**
+ * Every IPC channel name, declared once.
+ *
+ * Channels are added in the phase that implements their handler, so the set
+ * here is always exactly the set the app can serve. `IpcRegistry` asserts at
+ * startup that every invoke channel listed here has a registered handler.
+ */
+
+export const INVOKE_CHANNELS = {
+  SettingsGetAll: 'settings:getAll',
+  SettingsGet: 'settings:get',
+  SettingsSet: 'settings:set',
+  SettingsReset: 'settings:reset',
+
+  AppGetInfo: 'app:getInfo',
+  AppOpenExternal: 'app:openExternal',
+  AppQuit: 'app:quit',
+
+  WindowOpenMain: 'window:openMain',
+  WindowCloseSelf: 'window:closeSelf',
+  WindowGetDisplayInfo: 'window:getDisplayInfo',
+} as const
+
+export const EVENT_CHANNELS = {
+  SettingsChanged: 'settings:changed',
+} as const
+
+export type InvokeChannel = (typeof INVOKE_CHANNELS)[keyof typeof INVOKE_CHANNELS]
+export type EventChannel = (typeof EVENT_CHANNELS)[keyof typeof EVENT_CHANNELS]
+export type IpcChannel = InvokeChannel | EventChannel
+
+export const ALL_INVOKE_CHANNELS: readonly InvokeChannel[] = Object.values(INVOKE_CHANNELS)
+export const ALL_EVENT_CHANNELS: readonly EventChannel[] = Object.values(EVENT_CHANNELS)

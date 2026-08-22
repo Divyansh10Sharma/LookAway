@@ -1,11 +1,57 @@
-import { contextBridge } from 'electron'
+/**
+ * The context bridge.
+ *
+ * Every method is written out by hand and maps to exactly one channel. There is
+ * deliberately no `invoke(channel, ...args)` escape hatch: the renderer can only
+ * reach what is listed here, and `satisfies LookawayApi` keeps the surface in
+ * step with the shared contract (SPEC.md §10).
+ *
+ * This file is built as CommonJS — Electron does not support ES-module preload
+ * scripts under `sandbox: true`.
+ */
+
+import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
+import { EVENT_CHANNELS, INVOKE_CHANNELS } from '@shared/ipc/channels'
+import { BRIDGE_KEY, type LookawayApi, type Unsubscribe } from '@shared/ipc/api'
+import type { SettingsChangedPayload } from '@shared/ipc/contract'
+import type { Settings } from '@shared/schema/settings'
+import type { AnySettingsValue, SettingsPath } from '@shared/schema/paths'
+import type { AppInfo } from '@shared/types/app'
+import type { DisplayLayout } from '@shared/types/window'
 
 /**
- * Minimal bridge for Phase 1. The full, allow-listed, typed API is introduced
- * in Phase 2 alongside the IPC contract.
+ * Subscribes to a main-process event, stripping the Electron event object so
+ * renderer callbacks never receive an IPC handle they could send on.
  */
-const api = {
-  version: process.versions.electron,
-} as const
+function subscribe<Payload>(channel: string, listener: (payload: Payload) => void): Unsubscribe {
+  const wrapped = (_event: IpcRendererEvent, payload: Payload): void => listener(payload)
+  ipcRenderer.on(channel, wrapped)
+  return () => ipcRenderer.off(channel, wrapped)
+}
 
-contextBridge.exposeInMainWorld('lookaway', api)
+const api = {
+  settings: {
+    getAll: (): Promise<Settings> => ipcRenderer.invoke(INVOKE_CHANNELS.SettingsGetAll),
+    get: (path: SettingsPath): Promise<AnySettingsValue> =>
+      ipcRenderer.invoke(INVOKE_CHANNELS.SettingsGet, { path }),
+    set: (path: SettingsPath, value: AnySettingsValue): Promise<Settings> =>
+      ipcRenderer.invoke(INVOKE_CHANNELS.SettingsSet, { path, value }),
+    reset: (): Promise<Settings> => ipcRenderer.invoke(INVOKE_CHANNELS.SettingsReset),
+    onChanged: (listener: (payload: SettingsChangedPayload) => void): Unsubscribe =>
+      subscribe(EVENT_CHANNELS.SettingsChanged, listener),
+  },
+  app: {
+    getInfo: (): Promise<AppInfo> => ipcRenderer.invoke(INVOKE_CHANNELS.AppGetInfo),
+    openExternal: (url: string): Promise<void> =>
+      ipcRenderer.invoke(INVOKE_CHANNELS.AppOpenExternal, { url }),
+    quit: (): Promise<void> => ipcRenderer.invoke(INVOKE_CHANNELS.AppQuit),
+  },
+  window: {
+    openMain: (): Promise<void> => ipcRenderer.invoke(INVOKE_CHANNELS.WindowOpenMain),
+    closeSelf: (): Promise<void> => ipcRenderer.invoke(INVOKE_CHANNELS.WindowCloseSelf),
+    getDisplayInfo: (): Promise<DisplayLayout> =>
+      ipcRenderer.invoke(INVOKE_CHANNELS.WindowGetDisplayInfo),
+  },
+} satisfies LookawayApi
+
+contextBridge.exposeInMainWorld(BRIDGE_KEY, api)

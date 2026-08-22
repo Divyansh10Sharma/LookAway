@@ -1,0 +1,61 @@
+/**
+ * The request/response type of every channel.
+ *
+ * `IpcInvokeMap` and `IpcEventMap` are the contract both sides compile against:
+ * the main-process registry, the preload bridge, and the renderer client all
+ * derive their signatures from here, so a channel cannot drift out of sync
+ * without a type error.
+ */
+
+import type { Settings } from '../schema/settings'
+import type { AnySettingsValue, SettingsPath } from '../schema/paths'
+import type { AppInfo } from '../types/app'
+import type { DisplayLayout } from '../types/window'
+import type { EventChannel, InvokeChannel, IpcChannel } from './channels'
+
+export interface SettingsSetRequest {
+  readonly path: SettingsPath
+  readonly value: AnySettingsValue
+}
+
+export interface SettingsChangedPayload {
+  readonly settings: Settings
+  /** Dotted paths that changed in this update. */
+  readonly changedPaths: readonly SettingsPath[]
+}
+
+export interface IpcInvokeMap {
+  'settings:getAll': { request: void; response: Settings }
+  'settings:get': { request: { path: SettingsPath }; response: AnySettingsValue }
+  'settings:set': { request: SettingsSetRequest; response: Settings }
+  'settings:reset': { request: void; response: Settings }
+
+  'app:getInfo': { request: void; response: AppInfo }
+  'app:openExternal': { request: { url: string }; response: void }
+  'app:quit': { request: void; response: void }
+
+  'window:openMain': { request: void; response: void }
+  'window:closeSelf': { request: void; response: void }
+  'window:getDisplayInfo': { request: void; response: DisplayLayout }
+}
+
+export interface IpcEventMap {
+  'settings:changed': { payload: SettingsChangedPayload }
+}
+
+export type IpcRequest<C extends InvokeChannel> = IpcInvokeMap[C]['request']
+export type IpcResponse<C extends InvokeChannel> = IpcInvokeMap[C]['response']
+export type IpcPayload<C extends EventChannel> = IpcEventMap[C]['payload']
+
+/** Fails to compile if `T` is anything other than `never`. */
+type AssertNever<T extends never> = T
+
+/** Every declared channel has a contract entry. */
+export type _EveryChannelHasContract = AssertNever<
+  Exclude<IpcChannel, keyof IpcInvokeMap | keyof IpcEventMap>
+>
+
+/** Every contract entry corresponds to a declared channel. */
+export type _EveryContractEntryIsAChannel = AssertNever<
+  Exclude<keyof IpcInvokeMap | keyof IpcEventMap, IpcChannel>
+>

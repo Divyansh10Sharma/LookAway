@@ -1,0 +1,280 @@
+/**
+ * Round-trips every registered IPC channel through the real registry and the
+ * real handlers, with Electron replaced by a stub.
+ *
+ * The point is to exercise the validation boundary: a renderer can send any
+ * shape it likes, and the main process must reject anything the contract does
+ * not allow rather than acting on it.
+ */
+
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+/** The handler each channel was registered with, captured from `ipcMain.handle`. */
+const handlers = new Map<string, (event: unknown, request: unknown) => Promise<unknown>>()
+
+const openExternalMock = vi.fn(async () => undefined)
+const closeMock = vi.fn()
+const quitMock = vi.fn()
+const showMainMock = vi.fn()
+
+vi.mock('electron', () => {
+  const displays = [
+    {
+      id: 1,
+      bounds: { x: 0, y: 0, width: 1920, height: 1080 },
+      workArea: { x: 0, y: 0, width: 1920, height: 1040 },
+      scaleFactor: 1,
+    },
+  ]
+  return {
+    ipcMain: {
+      handle: (
+        channel: string,
+        handler: (event: unknown, request: unknown) => Promise<unknown>,
+      ) => {
+        handlers.set(channel, handler)
+      },
+      removeHandler: (channel: string) => {
+        handlers.delete(channel)
+      },
+    },
+    app: {
+      getVersion: () => '1.0.0',
+      isPackaged: false,
+      getName: () => 'LookAway',
+      setName: vi.fn(),
+      on: vi.fn(),
+    },
+    shell: { openExternal: openExternalMock },
+    BrowserWindow: {
+      fromWebContents: () => ({ isDestroyed: () => false, close: closeMock }),
+    },
+    screen: {
+      on: vi.fn(),
+      off: vi.fn(),
+      getPrimaryDisplay: () => displays[0],
+      getAllDisplays: () => displays,
+      getDisplayNearestPoint: () => displays[0],
+      getCursorScreenPoint: () => ({ x: 0, y: 0 }),
+    },
+  }
+})
+
+const { INVOKE_CHANNELS, ALL_INVOKE_CHANNELS } = await import('@shared/ipc/channels')
+const { DEFAULT_SETTINGS } = await import('@shared/schema/settings')
+const { settingsSchema } = await import('@shared/schema/settings')
+const { SETTINGS_STORE_KEY } = await import('@shared/constants')
+const { SettingsService } = await import('@main/services/SettingsService')
+const { DisplayService } = await import('@main/services/DisplayService')
+const { WindowManager } = await import('@main/windows/WindowManager')
+const { IpcRegistry } = await import('@main/ipc/registry')
+const { registerSettingsHandlers } = await import('@main/ipc/handlers/settings')
+const { registerAppHandlers } = await import('@main/ipc/handlers/app')
+const { registerWindowHandlers } = await import('@main/ipc/handlers/window')
+
+type SettingsStoreShape = {
+  get(key: string): unknown
+  set(key: string, value: unknown): void
+  clear(): void
+}
+
+class MemoryStore implements SettingsStoreShape {
+  private data = new Map<string, unknown>()
+  get(key: string): unknown {
+    return this.data.get(key)
+  }
+  set(key: string, value: unknown): void {
+    this.data.set(key, value)
+  }
+  clear(): void {
+    this.data.clear()
+  }
+}
+
+const silentLogger = {
+  info: vi.fn(),
+  warn: vi.fn(),
+  error: vi.fn(),
+  debug: vi.fn(),
+  verbose: vi.fn(),
+  silly: vi.fn(),
+  log: vi.fn(),
+} as never
+
+let settings: InstanceType<typeof SettingsService>
+let registry: InstanceType<typeof IpcRegistry>
+
+/** Invokes a channel the way the preload bridge would. */
+async function invoke(channel: string, request?: unknown): Promise<unknown> {
+  const handler = handlers.get(channel)
+  if (!handler) throw new Error(`No handler registered for ${channel}`)
+  return handler({ sender: {} }, request)
+}
+
+beforeEach(() => {
+  handlers.clear()
+  vi.clearAllMocks()
+
+  settings = new SettingsService(new MemoryStore(), silentLogger)
+  registry = new IpcRegistry(silentLogger)
+
+  registerSettingsHandlers(registry, settings)
+  registerAppHandlers(registry, { isDev: true, quit: quitMock })
+  registerWindowHandlers(registry, {
+    windows: new WindowManager(silentLogger),
+    displays: new DisplayService(silentLogger),
+    showMain: showMainMock,
+  })
+})
+
+describe('registry completeness', () => {
+  it('registers a handler for every declared invoke channel', () => {
+    expect(() => registry.assertComplete()).not.toThrow()
+    for (const channel of ALL_INVOKE_CHANNELS) {
+      expect(handlers.has(channel)).toBe(true)
+    }
+  })
+
+  it('refuses to register the same channel twice', () => {
+    expect(() => registerSettingsHandlers(registry, settings)).toThrow(/registered twice/)
+  })
+
+  it('removes every handler on dispose', () => {
+    registry.dispose()
+    expect(handlers.size).toBe(0)
+  })
+})
+
+describe('settings channels', () => {
+  it('returns the full settings object from getAll', async () => {
+    const result = await invoke(INVOKE_CHANNELS.SettingsGetAll)
+    expect(settingsSchema.safeParse(result).success).toBe(true)
+    expect(result).toEqual(DEFAULT_SETTINGS)
+  })
+
+  it('reads one path', async () => {
+    expect(await invoke(INVOKE_CHANNELS.SettingsGet, { path: 'timer.workMinutes' })).toBe(20)
+    expect(await invoke(INVOKE_CHANNELS.SettingsGet, { path: 'theme' })).toBe('system')
+  })
+
+  it('writes a valid value and returns the updated settings', async () => {
+    const result = (await invoke(INVOKE_CHANNELS.SettingsSet, {
+      path: 'timer.workMinutes',
+      value: 30,
+    })) as { timer: { workMinutes: number } }
+
+    expect(result.timer.workMinutes).toBe(30)
+    expect(settings.get('timer.workMinutes')).toBe(30)
+  })
+
+  it.each([
+    ['an out-of-range number', { path: 'timer.workMinutes', value: 500 }],
+    ['a wrong-typed value', { path: 'timer.workMinutes', value: 'thirty' }],
+    ['an unknown enum member', { path: 'theme', value: 'neon' }],
+  ])('rejects %s without changing anything', async (_label, request) => {
+    const before = settings.getAll()
+    await expect(invoke(INVOKE_CHANNELS.SettingsSet, request)).rejects.toThrow()
+    expect(settings.getAll()).toEqual(before)
+  })
+
+  it.each([
+    ['an unknown path', { path: 'timer.nonsense', value: 1 }],
+    ['a prototype-chain path', { path: '__proto__', value: {} }],
+    ['a path that is too deep', { path: 'timer.workMinutes.extra', value: 1 }],
+    ['a non-string path', { path: 42, value: 1 }],
+    ['a missing path', { value: 1 }],
+    ['no payload at all', undefined],
+    ['a payload of the wrong shape', 'just a string'],
+  ])('rejects %s at the validation boundary', async (_label, request) => {
+    const before = settings.getAll()
+    await expect(invoke(INVOKE_CHANNELS.SettingsSet, request)).rejects.toThrow()
+    expect(settings.getAll()).toEqual(before)
+  })
+
+  it('rejects a malformed get without throwing an unhandled error', async () => {
+    await expect(invoke(INVOKE_CHANNELS.SettingsGet, { path: 'nope' })).rejects.toThrow(
+      /Invalid request payload/,
+    )
+  })
+
+  it('resets to defaults', async () => {
+    await invoke(INVOKE_CHANNELS.SettingsSet, { path: 'theme', value: 'dark' })
+    const result = await invoke(INVOKE_CHANNELS.SettingsReset)
+    expect(result).toEqual(DEFAULT_SETTINGS)
+  })
+
+  it('persists writes through to the store', async () => {
+    const store = new MemoryStore()
+    const service = new SettingsService(store, silentLogger)
+    const localRegistry = new IpcRegistry(silentLogger)
+    handlers.clear()
+    registerSettingsHandlers(localRegistry, service)
+
+    await invoke(INVOKE_CHANNELS.SettingsSet, { path: 'overlay.opacity', value: 0.8 })
+
+    const persisted = store.get(SETTINGS_STORE_KEY) as { overlay: { opacity: number } }
+    expect(persisted.overlay.opacity).toBe(0.8)
+  })
+})
+
+describe('app channels', () => {
+  it('reports app info', async () => {
+    const info = (await invoke(INVOKE_CHANNELS.AppGetInfo)) as Record<string, unknown>
+    expect(info['name']).toBe('LookAway')
+    expect(info['version']).toBe('1.0.0')
+    expect(info['isDev']).toBe(true)
+    expect(typeof info['platform']).toBe('string')
+  })
+
+  it('opens an https URL', async () => {
+    await invoke(INVOKE_CHANNELS.AppOpenExternal, { url: 'https://example.com/docs' })
+    expect(openExternalMock).toHaveBeenCalledWith('https://example.com/docs')
+  })
+
+  it.each([
+    ['a file URL', 'file:///C:/Windows/System32'],
+    ['a javascript URL', 'javascript:alert(1)'],
+    ['a custom scheme', 'ms-settings:privacy'],
+    ['nonsense', 'not a url'],
+  ])('refuses to open %s', async (_label, url) => {
+    await expect(invoke(INVOKE_CHANNELS.AppOpenExternal, { url })).rejects.toThrow()
+    expect(openExternalMock).not.toHaveBeenCalled()
+  })
+
+  it('rejects an empty or oversized URL payload', async () => {
+    await expect(invoke(INVOKE_CHANNELS.AppOpenExternal, { url: '' })).rejects.toThrow()
+    await expect(
+      invoke(INVOKE_CHANNELS.AppOpenExternal, { url: `https://a.com/${'x'.repeat(3000)}` }),
+    ).rejects.toThrow()
+    expect(openExternalMock).not.toHaveBeenCalled()
+  })
+
+  it('quits through the injected callback', async () => {
+    await invoke(INVOKE_CHANNELS.AppQuit)
+    expect(quitMock).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('window channels', () => {
+  it('opens the dashboard', async () => {
+    await invoke(INVOKE_CHANNELS.WindowOpenMain)
+    expect(showMainMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('closes only the calling window', async () => {
+    await invoke(INVOKE_CHANNELS.WindowCloseSelf)
+    expect(closeMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('reports the display layout with a stable hash', async () => {
+    const layout = (await invoke(INVOKE_CHANNELS.WindowGetDisplayInfo)) as {
+      displays: unknown[]
+      layoutHash: string
+    }
+    expect(layout.displays).toHaveLength(1)
+    expect(layout.layoutHash).toBe('0,0,1920,1080@1')
+
+    const again = (await invoke(INVOKE_CHANNELS.WindowGetDisplayInfo)) as { layoutHash: string }
+    expect(again.layoutHash).toBe(layout.layoutHash)
+  })
+})
