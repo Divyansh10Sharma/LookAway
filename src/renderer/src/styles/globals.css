@@ -1,0 +1,40 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans:
+    'Inter var', 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+:root {
+  --app-bg: #fafafa;
+  --app-fg: #18181b;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --app-bg: #09090b;
+    --app-fg: #fafafa;
+  }
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--app-bg);
+  color: var(--app-fg);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+@utility bg-app {
+  background-color: var(--app-bg);
+}
+
+@utility text-app {
+  color: var(--app-fg);
+}
