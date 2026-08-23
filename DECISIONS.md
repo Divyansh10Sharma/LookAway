@@ -290,3 +290,74 @@ SPEC.md §8 asks for a one-time "Drag me anywhere" coach-mark when the overlay f
 would be clipped — so it needs a window of its own, which belongs with the setup flow that
 triggers it. Shipping a clipped version now would have been worse than shipping it in the phase
 that owns it.
+
+## Phase 5 — Break screen
+
+### D36. Break screens are shown exactly when the timer is in `BREAK`
+
+The first implementation opened them on `breakStarted` and closed them on `breakEnded`. That is
+wrong, and a test caught it: postponing from the break screen calls `postpone()`, which moves the
+machine to `WORK` without ever ending a break — so the screens stayed up, covering every display,
+with a countdown frozen at whatever it read. Pausing mid-break had the same effect.
+
+`BreakService` now keys off `phaseChange`: entering `BREAK` opens the screens, leaving it closes
+them, whatever the reason. `breakEnded` still arrives first when there is one, and is used only to
+decide _how_ to close — with the confirmation, or immediately.
+
+### D37. The confirmation only follows a break that ran its course
+
+A completed break gets the closing note and "Nice — back to it", fading over 800ms before the
+windows close. A break the user cut short — skipped, postponed, paused — gets neither: they asked
+for their screen back, and making them watch an animation first would be the app having the last
+word. Verified frame by frame against the running app.
+
+### D38. Break windows cover the work area, not the whole screen
+
+Leaving the taskbar and dock visible is deliberate. Combined with a backdrop that never reaches
+full opacity, the break reads as a curtain drawn over the work rather than a kiosk the user has
+been locked into — which matters for an app whose whole job is interrupting people.
+
+### D39. Strict mode refocuses; it does not trap
+
+"Blocks input for the break duration" cannot be honestly implemented on a desktop OS, and should
+not be. Strict mode hides the skip button and pulls focus back to the break window if the user
+clicks away — and the screen states its own escape hatch in plain words, because the triple-Esc
+exit is not a secret to be discovered. Only the focused display refocuses, so a second monitor
+stays usable for reading.
+
+### D40. Skipping needs a hold or a second click
+
+A single reflexive click must not dismiss a break; that is how a break reminder becomes something
+you swat away without noticing. `SkipButton` accepts a 600ms press-and-hold — with a fill showing
+the progress, so nothing feels stuck — or two clicks within two seconds. It stays styled as a
+quiet tertiary control: always available, never the obvious thing to press.
+
+### D41. The sounds are synthesised by a script in the repository
+
+`scripts/generate-sounds.mjs` writes `chime.wav` and `soft-ding.wav` from a few sine waves under
+an exponential decay. Nothing was downloaded, so there is no CDN dependency and no licence
+question. Both are deliberately soft, with a 12ms attack: an app that interrupts people should not
+also startle them.
+
+### D42. One window plays each sound, chosen by the main process
+
+The main process has no audio output, so `SoundService` decides _whether_ a sound plays and hands
+it to exactly one renderer. Picking one matters: break screens are created per display, and three
+monitors must not mean the same chime three times, slightly out of phase. A break window is
+preferred while a break is running because it is guaranteed to exist at both ends of one.
+
+### D43. Chromium's autoplay policy is disabled for the app's own windows
+
+Break screens and toasts appear without a click, so their chime would be blocked as unrequested
+autoplay under the default policy. `autoplay-policy=no-user-gesture-required` is set before the
+app is ready. The sounds are the user's own setting, bundled locally, and play only in the app's
+own windows. (The switch was set as a guarantee; audio output itself was not verifiable in this
+environment.)
+
+### D44. `index.ts` is a launcher; `app/bootstrap.ts` is the composition root
+
+Wiring five services and four handler modules pushed `index.ts` past the ~80-line budget in
+SPEC.md §4. The dependency graph moved to an `Application` class, leaving `index.ts` at 37 lines
+that do nothing but set up logging, take the single-instance lock, and hand over to `Lifecycle`.
+The two hold mutual references — `Application` needs `quit`, `Lifecycle` needs `start` — so both
+consts carry explicit type annotations, which TypeScript cannot infer through the cycle.

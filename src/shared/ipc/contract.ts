@@ -10,7 +10,8 @@
 import type { Settings } from '../schema/settings'
 import type { AnySettingsValue, SettingsPath } from '../schema/paths'
 import type { AppInfo } from '../types/app'
-import type { PostponeMinutes, TimerSnapshot } from '../types/timer'
+import type { BreakOutcome, PostponeMinutes, TimerSnapshot } from '../types/timer'
+import type { PlaySoundPayload } from '../types/sound'
 import type { DisplayLayout } from '../types/window'
 import type { ResolvedPosition } from '../utils/geometry'
 import type { EventChannel, InvokeChannel, IpcChannel } from './channels'
@@ -75,8 +76,15 @@ export interface IpcInvokeMap {
   'window:getDisplayInfo': { request: void; response: DisplayLayout }
 }
 
+/** Sent to break windows when the break is over, before they are closed. */
+export interface BreakEndedPayload {
+  readonly outcome: BreakOutcome
+}
+
 export interface IpcEventMap {
   'timer:state': { payload: TimerSnapshot }
+  'break:ended': { payload: BreakEndedPayload }
+  'sound:play': { payload: PlaySoundPayload }
   'settings:changed': { payload: SettingsChangedPayload }
 }
 

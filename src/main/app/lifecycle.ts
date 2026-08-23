@@ -80,6 +80,16 @@ export class Lifecycle {
   async run(): Promise<void> {
     app.setName(APP_NAME)
 
+    /**
+     * Break screens and toasts appear on their own, with no click to open them,
+     * so under Chromium's default policy their chime would be blocked as
+     * unrequested autoplay. The sounds are the user's own setting, bundled
+     * locally, and play only in the app's own windows.
+     *
+     * Must be set before the app is ready.
+     */
+    app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required')
+
     // Windows needs this for notifications to be attributed to the app.
     if (process.platform === 'win32') app.setAppUserModelId('com.lookaway.app')
 

@@ -13,7 +13,12 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import { EVENT_CHANNELS, INVOKE_CHANNELS } from '@shared/ipc/channels'
 import { BRIDGE_KEY, type LookawayApi, type Unsubscribe } from '@shared/ipc/api'
-import type { SettingsChangedPayload, TimerPostponeResponse } from '@shared/ipc/contract'
+import type {
+  BreakEndedPayload,
+  SettingsChangedPayload,
+  TimerPostponeResponse,
+} from '@shared/ipc/contract'
+import type { PlaySoundPayload } from '@shared/types/sound'
 import type { Settings } from '@shared/schema/settings'
 import type { AnySettingsValue, SettingsPath } from '@shared/schema/paths'
 import type { AppInfo } from '@shared/types/app'
@@ -44,6 +49,12 @@ const api = {
       ipcRenderer.invoke(INVOKE_CHANNELS.TimerPostpone, { minutes }),
     onState: (listener: (state: TimerSnapshot) => void): Unsubscribe =>
       subscribe(EVENT_CHANNELS.TimerState, listener),
+    onBreakEnded: (listener: (payload: BreakEndedPayload) => void): Unsubscribe =>
+      subscribe(EVENT_CHANNELS.BreakEnded, listener),
+  },
+  sound: {
+    onPlay: (listener: (payload: PlaySoundPayload) => void): Unsubscribe =>
+      subscribe(EVENT_CHANNELS.SoundPlay, listener),
   },
   settings: {
     getAll: (): Promise<Settings> => ipcRenderer.invoke(INVOKE_CHANNELS.SettingsGetAll),

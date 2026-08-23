@@ -1,0 +1,117 @@
+/**
+ * Break-screen styling.
+ *
+ * Every animation here is CSS, running on the compositor: the break screen
+ * covers whole displays and must not cost anything measurable while it does.
+ */
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  background: transparent;
+  overflow: hidden;
+}
+
+body {
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+}
+
+/**
+ * A slowly drifting dark gradient at 92% opacity. Never fully opaque: the user
+ * should keep a sense of the desktop behind it, so the break reads as a pause
+ * rather than as the app taking the machine over (SPEC.md §5).
+ */
+.break-backdrop {
+  background:
+    radial-gradient(120% 90% at 20% 15%, rgb(39 39 42 / 0.94) 0%, rgb(9 9 11 / 0.96) 55%),
+    linear-gradient(140deg, rgb(24 24 27 / 0.9) 0%, rgb(9 9 11 / 0.94) 100%);
+  background-size:
+    140% 140%,
+    100% 100%;
+  animation: backdrop-drift 24s ease-in-out infinite alternate;
+  backdrop-filter: blur(18px) saturate(120%);
+  opacity: 0.98;
+}
+
+@keyframes backdrop-drift {
+  from {
+    background-position:
+      0% 0%,
+      0% 0%;
+  }
+  to {
+    background-position:
+      100% 100%,
+      0% 0%;
+  }
+}
+
+/** The four-second pacing cycle: expand, hold, contract. */
+@keyframes breathe {
+  0%,
+  100% {
+    transform: scale(0.86);
+    opacity: 0.75;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+}
+
+.breathe {
+  animation: breathe 4s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.breathe-ring {
+  animation: breathe 4s ease-in-out infinite;
+  animation-delay: 120ms;
+  will-change: transform, opacity;
+}
+
+/** The closing confirmation, which fades out over 800ms as the spec asks. */
+@keyframes confirmation-out {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  18% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(0);
+  }
+}
+
+.break-confirmation {
+  animation: confirmation-out 950ms ease-out forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .break-backdrop {
+    animation: none;
+  }
+
+  /* Keep the pacing cue, drop the movement: opacity only. */
+  @keyframes breathe {
+    0%,
+    100% {
+      opacity: 0.72;
+    }
+    50% {
+      opacity: 1;
+    }
+  }
+
+  .break-confirmation {
+    animation: none;
+    opacity: 1;
+  }
+}

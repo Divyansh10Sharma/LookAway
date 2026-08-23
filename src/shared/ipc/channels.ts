@@ -36,6 +36,8 @@ export const INVOKE_CHANNELS = {
 
 export const EVENT_CHANNELS = {
   TimerState: 'timer:state',
+  BreakEnded: 'break:ended',
+  SoundPlay: 'sound:play',
   SettingsChanged: 'settings:changed',
 } as const
 

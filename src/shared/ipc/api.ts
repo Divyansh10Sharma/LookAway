@@ -12,7 +12,8 @@ import type { AnySettingsValue, SettingsPath } from '../schema/paths'
 import type { AppInfo } from '../types/app'
 import type { DisplayLayout } from '../types/window'
 import type { ResolvedPosition } from '../utils/geometry'
-import type { SettingsChangedPayload, TimerPostponeResponse } from './contract'
+import type { BreakEndedPayload, SettingsChangedPayload, TimerPostponeResponse } from './contract'
+import type { PlaySoundPayload } from '../types/sound'
 import type { PostponeMinutes, TimerSnapshot } from '../types/timer'
 
 /** Call to stop listening. Every `on*` method returns one. */
@@ -28,6 +29,11 @@ export interface TimerApi {
   skipBreak(): Promise<TimerSnapshot>
   postpone(minutes: PostponeMinutes): Promise<TimerPostponeResponse>
   onState(listener: (state: TimerSnapshot) => void): Unsubscribe
+  onBreakEnded(listener: (payload: BreakEndedPayload) => void): Unsubscribe
+}
+
+export interface SoundApi {
+  onPlay(listener: (payload: PlaySoundPayload) => void): Unsubscribe
 }
 
 export interface SettingsApi {
@@ -56,6 +62,7 @@ export interface WindowApi {
 
 export interface LookawayApi {
   readonly timer: TimerApi
+  readonly sound: SoundApi
   readonly settings: SettingsApi
   readonly app: AppApi
   readonly window: WindowApi

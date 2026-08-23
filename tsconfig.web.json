@@ -24,6 +24,7 @@
     "baseUrl": ".",
     "paths": {
       "@renderer/*": ["src/renderer/src/*"],
+      "@resources/*": ["resources/*"],
       "@shared/*": ["src/shared/*"],
       "@vision/*": ["src/vision/*"]
     }
@@ -31,6 +32,7 @@
   "include": [
     "src/renderer/src/**/*.ts",
     "src/renderer/src/**/*.tsx",
+    "src/renderer/env.d.ts",
     "src/shared/**/*.ts",
     "src/vision/**/*.ts",
     "src/preload/**/*.d.ts"

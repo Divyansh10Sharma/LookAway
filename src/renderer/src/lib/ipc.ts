@@ -53,6 +53,13 @@ export const ipc = {
     postpone: (minutes: PostponeMinutes) => bridge().timer.postpone(minutes),
     onState: (listener: Parameters<LookawayApi['timer']['onState']>[0]) =>
       bridge().timer.onState(listener),
+    onBreakEnded: (listener: Parameters<LookawayApi['timer']['onBreakEnded']>[0]) =>
+      bridge().timer.onBreakEnded(listener),
+  },
+
+  sound: {
+    onPlay: (listener: Parameters<LookawayApi['sound']['onPlay']>[0]) =>
+      bridge().sound.onPlay(listener),
   },
 
   settings: {

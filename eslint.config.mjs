@@ -65,5 +65,11 @@ export default tseslint.config(
     files: ['tests/**/*.ts'],
     languageOptions: { globals: { ...globals.node } },
   },
+  {
+    // Build-time scripts report to the terminal; that is their whole output.
+    files: ['scripts/**/*.mjs'],
+    languageOptions: { globals: { ...globals.node } },
+    rules: { 'no-console': 'off' },
+  },
   prettier,
 )

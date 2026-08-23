@@ -14,12 +14,16 @@ const r = (...segments: string[]): string => resolve(rootDir, ...segments)
 const rendererEntries = {
   index: r('src/renderer/index.html'),
   overlay: r('src/renderer/overlay.html'),
+  break: r('src/renderer/break.html'),
 }
 
 const sharedAliases = {
   '@shared': r('src/shared'),
   '@vision': r('src/vision'),
 }
+
+/** Bundled assets — sounds, models, fonts — live outside the renderer root. */
+const resourcesAlias = { '@resources': r('resources') }
 
 export default defineConfig({
   main: {
@@ -55,8 +59,11 @@ export default defineConfig({
     root: r('src/renderer'),
     plugins: [react(), tailwindcss()],
     resolve: {
-      alias: { ...sharedAliases, '@renderer': r('src/renderer/src') },
+      alias: { ...sharedAliases, ...resourcesAlias, '@renderer': r('src/renderer/src') },
     },
+    // The dev server must be allowed to read the bundled assets, which sit
+    // outside the renderer root.
+    server: { fs: { allow: [r('.')] } },
     build: {
       rollupOptions: { input: rendererEntries },
     },
