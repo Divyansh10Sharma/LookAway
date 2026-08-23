@@ -21,6 +21,19 @@ import type {
 import type { PlaySoundPayload } from '@shared/types/sound'
 import type { ShortcutStatus } from '@shared/types/shortcuts'
 import type { DailyStats, StatsExport, StatsSummary } from '@shared/types/stats'
+import type {
+  CalibrationOutcome,
+  CalibrationProgress,
+  CameraDevice,
+  GlassesResult,
+  GlassesStatus,
+} from '@shared/types/glasses'
+import type {
+  CaptureReport,
+  CaptureRequest,
+  ToastPayload,
+  VisionAssets,
+} from '@shared/types/camera'
 import type { Settings } from '@shared/schema/settings'
 import type { AnySettingsValue, SettingsPath } from '@shared/schema/paths'
 import type { AppInfo } from '@shared/types/app'
@@ -67,6 +80,41 @@ const api = {
     reset: (): Promise<Settings> => ipcRenderer.invoke(INVOKE_CHANNELS.SettingsReset),
     onChanged: (listener: (payload: SettingsChangedPayload) => void): Unsubscribe =>
       subscribe(EVENT_CHANNELS.SettingsChanged, listener),
+  },
+  glasses: {
+    getStatus: (): Promise<GlassesStatus> => ipcRenderer.invoke(INVOKE_CHANNELS.GlassesGetStatus),
+    runCheckNow: (): Promise<GlassesResult | null> =>
+      ipcRenderer.invoke(INVOKE_CHANNELS.GlassesRunCheckNow),
+    listDevices: (): Promise<readonly CameraDevice[]> =>
+      ipcRenderer.invoke(INVOKE_CHANNELS.GlassesListDevices),
+    snooze: (minutes: number): Promise<GlassesStatus> =>
+      ipcRenderer.invoke(INVOKE_CHANNELS.GlassesSnooze, { minutes }),
+    startCalibration: (): Promise<CalibrationProgress> =>
+      ipcRenderer.invoke(INVOKE_CHANNELS.GlassesStartCalibration),
+    submitSample: (wearing: boolean): Promise<CalibrationProgress> =>
+      ipcRenderer.invoke(INVOKE_CHANNELS.GlassesSubmitSample, { wearing }),
+    finishCalibration: (): Promise<CalibrationOutcome> =>
+      ipcRenderer.invoke(INVOKE_CHANNELS.GlassesFinishCalibration),
+    cancelCalibration: (): Promise<void> =>
+      ipcRenderer.invoke(INVOKE_CHANNELS.GlassesCancelCalibration),
+    onResult: (listener: (result: GlassesResult) => void): Unsubscribe =>
+      subscribe(EVENT_CHANNELS.GlassesResult, listener),
+    onStatus: (listener: (status: GlassesStatus) => void): Unsubscribe =>
+      subscribe(EVENT_CHANNELS.GlassesStatus, listener),
+    onCalibrationProgress: (listener: (progress: CalibrationProgress) => void): Unsubscribe =>
+      subscribe(EVENT_CHANNELS.GlassesCalibrationProgress, listener),
+  },
+  camera: {
+    onCapture: (listener: (request: CaptureRequest) => void): Unsubscribe =>
+      subscribe(EVENT_CHANNELS.CameraCapture, listener),
+    report: (report: CaptureReport): Promise<void> =>
+      ipcRenderer.invoke(INVOKE_CHANNELS.CameraReport, report),
+    getAssets: (): Promise<VisionAssets | null> =>
+      ipcRenderer.invoke(INVOKE_CHANNELS.CameraGetAssets),
+  },
+  toast: {
+    onShow: (listener: (payload: ToastPayload) => void): Unsubscribe =>
+      subscribe(EVENT_CHANNELS.ToastShow, listener),
   },
   stats: {
     getSummary: (): Promise<StatsSummary> => ipcRenderer.invoke(INVOKE_CHANNELS.StatsGetSummary),

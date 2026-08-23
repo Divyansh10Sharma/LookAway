@@ -511,3 +511,108 @@ original scan flagged it, because it matched the word. The pattern now requires 
 (`fetch(`, `new WebSocket`, `navigator.sendBeacon(`, `.open('POST'`), and the test carries eight
 positive and four negative cases pinning down that it still catches every real violation. A test
 that fires on prose is a test people learn to work around.
+
+## Phase 8 — Vision
+
+### D61. `src/vision/` describes images structurally, not as `ImageData`
+
+SPEC.md §6 asks for the vision maths to be unit-testable in Node against fixture images, but
+`ImageData` is a DOM type that Node does not have. Every function there takes an `RgbaImage` — a
+width, a height, and a byte array — which a browser `ImageData` satisfies structurally without
+being one. The same code runs against a real camera frame in the renderer and a synthetic fixture
+in Node, with no adapter and no `any`.
+
+The same reasoning drives `FaceLandmarkProvider`: MediaPipe needs a DOM and a WASM runtime, so it
+sits behind an interface, and the detector is tested against hand-written landmarks.
+
+### D62. A feature that saturates is not a feature
+
+The first feature vector measured "longest horizontal run" in the eye regions. Probing the
+fixtures showed it reading 0.955 for a bare face and 0.955 with glasses on: an eyebrow is a
+shallow curve a few pixels thick, so every row through it contains a long contiguous run and the
+measure pins. It contributed nothing but a large constant.
+
+It was replaced with a count of distinct horizontal _bands_, which separates one brow from a brow
+plus a top bar plus a lower rim — the thing that actually differs. The lesson generalises: a
+feature has to be checked against both classes before it is trusted, not just against the one it
+was designed for.
+
+### D63. The built-in weights are a starting point, and the detector knows it
+
+The default model was set from measurements on the synthetic fixtures. Those reproduce the
+_structure_ the features look for, but they are drawings, and a real face's absolute values will
+differ. Rather than pretend otherwise, an uncalibrated detector refuses to commit unless it is
+well clear of the boundary — `UNCALIBRATED_CONFIDENCE_FLOOR`, a third refusal rule alongside "no
+face" and "the frames disagreed".
+
+That is what "bias toward not notifying" means in practice: no verdict, so no reminder. It is also
+why calibration exists, and why the Settings panel says plainly when it has not been run.
+
+### D64. Calibration is a nearest-mean classifier scaled by within-class spread
+
+Ten samples a side is not enough data for anything with more capacity, and anything with more
+capacity would fit the lighting in the room the samples were taken in. Fisher's linear
+discriminant with a diagonal covariance needs no iteration, cannot fail to converge, and leaves
+the weights interpretable. The fit is rejected outright when the two classes overlap, and the
+built-in defaults are used instead — a bad fit is worse than no fit.
+
+### D65. Camera-on time is dominated by the driver, not by this app
+
+The spec targets under 600ms with the camera live. Measured on Windows, a check splits into about
+**1600–2100ms inside `getUserMedia`** while the driver brings the device up, and **~350ms**
+actually grabbing frames. Only the second half is under this app's control, and it was tightened
+(one warm-up frame instead of two, 100ms spacing instead of 120ms).
+
+The first half is the camera taking as long as it takes. The only way to avoid paying it every
+check would be to hold the device open between checks, which is precisely what this feature must
+not do. Both numbers are logged separately so the distinction is visible rather than buried, and
+the honest total is what the dashboard reports. On hardware that opens instantly — most Macs, many
+UVC devices — the 600ms target is met; on this Windows laptop it is not, and it cannot be.
+
+### D66. The frames are stopped before anything looks at them
+
+`captureFrames` puts every step after `getUserMedia` inside a `try`, with `track.stop()` in the
+`finally`. Inference happens _after_ that block returns, so however long it takes, it is not
+camera-on time — and a failure part-way through still closes the camera. Both the camera window's
+copies and the worker's copies are zeroed when the check finishes.
+
+### D67. MediaPipe's ES-module WASM build, loaded from blobs
+
+This took four attempts and each failure was informative, so it is worth recording.
+
+MediaPipe ships two WASM runtimes. The classic one publishes its Emscripten factory by declaring a
+top-level `var`, which only becomes a global under `importScripts` in a _classic_ worker. Vite's
+development server produces a **module** worker whatever `worker.format` says, and in a module
+worker `importScripts` throws `TypeError` — which MediaPipe catches and silently falls back to a
+dynamic `import()`, leaving the factory in module scope and failing with "ModuleFactory not set".
+Forcing a classic worker in dev instead produced "Cannot use import statement outside a module",
+and hand-patching the glue produced "custom_dbg is not defined", because the generated code
+expects several top-level names to be globals.
+
+`vision_wasm_module_internal.js` is MediaPipe's ES-module build, and its tail is exactly
+`globalThis.ModuleFactory = ModuleFactory; globalThis.custom_dbg = ...`. It is the file intended
+for this case. The worker is a module worker in development and in the build, so both behave the
+same.
+
+All three artefacts — model, loader, WASM binary — are read from disk by the main process and
+handed to the worker as bytes, which it serves to MediaPipe as blob URLs. A path would make
+MediaPipe `fetch` it, and this app makes no requests; and the development server rewrites `.js` it
+serves, which corrupts a glue script that has to arrive verbatim.
+
+### D68. The model is committed, not downloaded on install
+
+`resources/models/` holds 16MB: the pinned float16 FaceLandmarker bundle and MediaPipe's WASM
+runtime. `scripts/fetch-model.mjs` reproduces it, but the files themselves are committed so a
+clean clone runs entirely offline — which is what makes "zero network requests at runtime"
+trivially true rather than dependent on a successful postinstall.
+
+A missing runtime is handled anyway: `ModelLoader` reports it, glasses mode shows
+`model-unavailable` with the command to fix it, and nothing else is affected.
+
+### D69. Renderer consoles are mirrored into the main log
+
+The camera window has no UI at all. When its first capture failed, there was nowhere for the
+reason to appear — the main process saw only a timeout. `WindowManager` now forwards every
+renderer's warnings and errors into the main log, tagged with the window they came from, with
+everything quieter included only in development. Diagnosing the WASM loading above would have been
+guesswork without it.

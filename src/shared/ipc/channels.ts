@@ -21,6 +21,19 @@ export const INVOKE_CHANNELS = {
   SettingsSet: 'settings:set',
   SettingsReset: 'settings:reset',
 
+  GlassesGetStatus: 'glasses:getStatus',
+  GlassesRunCheckNow: 'glasses:runCheckNow',
+  GlassesListDevices: 'glasses:listDevices',
+  GlassesSnooze: 'glasses:snooze',
+  GlassesStartCalibration: 'glasses:startCalibration',
+  GlassesSubmitSample: 'glasses:submitCalibrationSample',
+  GlassesFinishCalibration: 'glasses:finishCalibration',
+  GlassesCancelCalibration: 'glasses:cancelCalibration',
+
+  /** Reported by the hidden camera window; never called by any other surface. */
+  CameraReport: 'camera:report',
+  CameraGetAssets: 'camera:getAssets',
+
   StatsGetSummary: 'stats:getSummary',
   StatsGetDaily: 'stats:getDaily',
   StatsExport: 'stats:export',
@@ -46,6 +59,11 @@ export const EVENT_CHANNELS = {
   BreakEnded: 'break:ended',
   SoundPlay: 'sound:play',
   SettingsChanged: 'settings:changed',
+  GlassesResult: 'glasses:result',
+  GlassesStatus: 'glasses:status',
+  GlassesCalibrationProgress: 'glasses:calibrationProgress',
+  CameraCapture: 'camera:capture',
+  ToastShow: 'toast:show',
   ShortcutsChanged: 'shortcuts:changed',
 } as const
 

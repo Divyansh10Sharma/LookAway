@@ -14,6 +14,14 @@ import type { BreakOutcome, PostponeMinutes, TimerSnapshot } from '../types/time
 import type { PlaySoundPayload } from '../types/sound'
 import type { ShortcutStatus } from '../types/shortcuts'
 import type { DailyStats, StatsExport, StatsSummary } from '../types/stats'
+import type {
+  CalibrationOutcome,
+  CalibrationProgress,
+  CameraDevice,
+  GlassesResult,
+  GlassesStatus,
+} from '../types/glasses'
+import type { CaptureRequest, CaptureReport, ToastPayload, VisionAssets } from '../types/camera'
 import type { DisplayLayout } from '../types/window'
 import type { ResolvedPosition } from '../utils/geometry'
 import type { EventChannel, InvokeChannel, IpcChannel } from './channels'
@@ -62,6 +70,21 @@ export interface IpcInvokeMap {
   'settings:set': { request: SettingsSetRequest; response: Settings }
   'settings:reset': { request: void; response: Settings }
 
+  'glasses:getStatus': { request: void; response: GlassesStatus }
+  'glasses:runCheckNow': { request: void; response: GlassesResult | null }
+  'glasses:listDevices': { request: void; response: readonly CameraDevice[] }
+  'glasses:snooze': { request: { minutes: number }; response: GlassesStatus }
+  'glasses:startCalibration': { request: void; response: CalibrationProgress }
+  'glasses:submitCalibrationSample': {
+    request: { wearing: boolean }
+    response: CalibrationProgress
+  }
+  'glasses:finishCalibration': { request: void; response: CalibrationOutcome }
+  'glasses:cancelCalibration': { request: void; response: void }
+
+  'camera:report': { request: CaptureReport; response: void }
+  'camera:getAssets': { request: void; response: VisionAssets | null }
+
   'stats:getSummary': { request: void; response: StatsSummary }
   'stats:getDaily': { request: { days: number }; response: readonly DailyStats[] }
   'stats:export': { request: void; response: StatsExport }
@@ -95,6 +118,11 @@ export interface IpcEventMap {
   'break:ended': { payload: BreakEndedPayload }
   'sound:play': { payload: PlaySoundPayload }
   'settings:changed': { payload: SettingsChangedPayload }
+  'glasses:result': { payload: GlassesResult }
+  'glasses:status': { payload: GlassesStatus }
+  'glasses:calibrationProgress': { payload: CalibrationProgress }
+  'camera:capture': { payload: CaptureRequest }
+  'toast:show': { payload: ToastPayload }
   'shortcuts:changed': { payload: { statuses: readonly ShortcutStatus[] } }
 }
 

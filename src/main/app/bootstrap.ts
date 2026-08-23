@@ -22,6 +22,10 @@ import { ShortcutService } from '@main/services/ShortcutService'
 import { IdleService } from '@main/services/IdleService'
 import { FullscreenWatcher } from '@main/services/FullscreenWatcher'
 import { StatsService } from '@main/services/StatsService'
+import { GlassesService } from '@main/services/GlassesService'
+import { NotificationService } from '@main/services/NotificationService'
+import { ModelLoader } from '@main/services/ModelLoader'
+import { createCameraWindow } from '@main/windows/cameraWindow'
 import { setAutoLaunch } from '@main/app/autoLaunch'
 import { WindowManager } from '@main/windows/WindowManager'
 import { createMainWindow } from '@main/windows/mainWindow'
@@ -33,8 +37,10 @@ import { registerTimerHandlers } from '@main/ipc/handlers/timer'
 import { registerWindowHandlers } from '@main/ipc/handlers/window'
 import { registerShortcutHandlers } from '@main/ipc/handlers/shortcuts'
 import { registerStatsHandlers } from '@main/ipc/handlers/stats'
+import { registerGlassesHandlers } from '@main/ipc/handlers/glasses'
 import { app } from 'electron'
 import { EVENT_CHANNELS } from '@shared/ipc/channels'
+import { GLASSES_SNOOZE_MINUTES } from '@shared/constants'
 import type { SettingsPath } from '@shared/schema/paths'
 import { createLogger, type Logger } from '@main/app/logging'
 
@@ -66,6 +72,8 @@ export class Application {
   private idle: IdleService | null = null
   private fullscreen: FullscreenWatcher | null = null
   private stats: StatsService | null = null
+  private glasses: GlassesService | null = null
+  private readonly models = new ModelLoader()
 
   constructor(private readonly deps: ApplicationDeps) {
     this.log = createLogger('app')
@@ -112,6 +120,32 @@ export class Application {
     const fullscreen = new FullscreenWatcher({ settings, timer })
     const stats = new StatsService({ settings, timer, appVersion: app.getVersion() })
 
+    const notifications = new NotificationService({ displays, windows: this.windows })
+    const glasses = new GlassesService({
+      settings,
+      timer,
+      requestCapture: (request) => {
+        const camera = this.ensureCameraWindow()
+        if (!camera) return false
+        const send = (): void => {
+          if (!camera.isDestroyed()) camera.webContents.send(EVENT_CHANNELS.CameraCapture, request)
+        }
+        // The window may still be loading the first time a check is due.
+        if (camera.webContents.isLoading()) camera.webContents.once('did-finish-load', send)
+        else send()
+        return true
+      },
+      notify: () =>
+        notifications.show({
+          notifyWhen: settings.get('glasses.notifyWhen'),
+          durationMs: settings.get('glasses.toastDurationMs'),
+          snoozeMinutes: GLASSES_SNOOZE_MINUTES,
+        }),
+      onStatusChange: (status) => this.windows.broadcast(EVENT_CHANNELS.GlassesStatus, status),
+      onResult: (result) => this.windows.broadcast(EVENT_CHANNELS.GlassesResult, result),
+      recordCheck: (result) => stats.recordGlassesCheck(result),
+    })
+
     this.settings = settings
     this.displays = displays
     this.timer = timer
@@ -122,6 +156,7 @@ export class Application {
     this.idle = idle
     this.fullscreen = fullscreen
     this.stats = stats
+    this.glasses = glasses
 
     shortcuts.onChange((statuses) =>
       this.windows.broadcast(EVENT_CHANNELS.ShortcutsChanged, { statuses }),
@@ -134,13 +169,14 @@ export class Application {
       // Interval lengths and guard behaviour can change mid-cycle.
       if (touches(changedPaths, 'timer')) timer.notifySettingsChanged()
       if (touches(changedPaths, 'shortcuts')) shortcuts.apply()
+      if (changedPaths.includes('glasses.enabled')) glasses.sync()
       if (changedPaths.includes('launchAtLogin')) {
         void this.applyAutoLaunch(settings.get('launchAtLogin'))
       }
       this.applyOverlaySettings(changedPaths)
     })
 
-    this.registerHandlers(settings, displays, timer, overlay, shortcuts, stats)
+    this.registerHandlers(settings, displays, timer, overlay, shortcuts, stats, glasses)
 
     if (settings.get('startTimerOnLaunch')) timer.start()
     overlay.sync()
@@ -149,6 +185,7 @@ export class Application {
     idle.start()
     fullscreen.start()
     stats.start()
+    glasses.sync()
     void this.applyAutoLaunch(settings.get('launchAtLogin'))
     this.showMain()
 
@@ -158,6 +195,7 @@ export class Application {
   /** Tears services down in the reverse of the order they were built. */
   stop(): void {
     this.registry.dispose()
+    this.glasses?.dispose()
     this.stats?.dispose()
     this.fullscreen?.dispose()
     this.idle?.dispose()
@@ -181,10 +219,16 @@ export class Application {
     overlay: OverlayService,
     shortcuts: ShortcutService,
     stats: StatsService,
+    glasses: GlassesService,
   ): void {
     registerSettingsHandlers(this.registry, settings)
     registerShortcutHandlers(this.registry, shortcuts)
     registerStatsHandlers(this.registry, stats)
+    registerGlassesHandlers(this.registry, {
+      glasses,
+      listDevices: () => this.listCameras(),
+      readAssets: () => this.models.read(),
+    })
     registerAppHandlers(this.registry, { isDev: this.deps.isDev, quit: this.deps.quit })
     registerTimerHandlers(this.registry, timer)
     registerWindowHandlers(this.registry, {
@@ -205,6 +249,47 @@ export class Application {
     })
 
     this.registry.assertComplete()
+  }
+
+  /**
+   * The hidden camera window, created on first use.
+   *
+   * Kept alive between checks: building a window and loading MediaPipe's WASM
+   * takes far longer than a capture does, and doing it per check would keep
+   * the camera open longer rather than less.
+   */
+  private ensureCameraWindow(): Electron.BrowserWindow | null {
+    try {
+      return this.windows.ensure('camera', () => createCameraWindow())
+    } catch (error) {
+      this.log.error('Could not create the camera window.', error)
+      return null
+    }
+  }
+
+  /**
+   * The available cameras.
+   *
+   * `enumerateDevices` lives in a renderer, so the answer has to come from the
+   * camera window. Returning an empty list rather than failing is deliberate:
+   * "no cameras" is a normal state, and the dashboard says so.
+   */
+  private async listCameras(): Promise<ReadonlyArray<{ deviceId: string; label: string }>> {
+    const camera = this.ensureCameraWindow()
+    if (!camera) return []
+
+    try {
+      const devices = await camera.webContents.executeJavaScript(
+        `navigator.mediaDevices.enumerateDevices().then((all) =>
+           all.filter((d) => d.kind === 'videoinput')
+              .map((d, i) => ({ deviceId: d.deviceId, label: d.label || ('Camera ' + (i + 1)) })))`,
+        true,
+      )
+      return Array.isArray(devices) ? devices : []
+    } catch (error) {
+      this.log.warn('Could not list cameras.', error)
+      return []
+    }
   }
 
   /**

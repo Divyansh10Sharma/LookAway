@@ -86,6 +86,37 @@ export const ipc = {
     onChanged: onSettingsChanged,
   },
 
+  glasses: {
+    getStatus: () => bridge().glasses.getStatus(),
+    runCheckNow: () => bridge().glasses.runCheckNow(),
+    listDevices: () => bridge().glasses.listDevices(),
+    snooze: (minutes: number) => bridge().glasses.snooze(minutes),
+    startCalibration: () => bridge().glasses.startCalibration(),
+    submitSample: (wearing: boolean) => bridge().glasses.submitSample(wearing),
+    finishCalibration: () => bridge().glasses.finishCalibration(),
+    cancelCalibration: (): Promise<void> => bridge().glasses.cancelCalibration(),
+    onResult: (listener: Parameters<LookawayApi['glasses']['onResult']>[0]) =>
+      bridge().glasses.onResult(listener),
+    onStatus: (listener: Parameters<LookawayApi['glasses']['onStatus']>[0]) =>
+      bridge().glasses.onStatus(listener),
+    onCalibrationProgress: (
+      listener: Parameters<LookawayApi['glasses']['onCalibrationProgress']>[0],
+    ) => bridge().glasses.onCalibrationProgress(listener),
+  },
+
+  camera: {
+    onCapture: (listener: Parameters<LookawayApi['camera']['onCapture']>[0]) =>
+      bridge().camera.onCapture(listener),
+    report: (report: Parameters<LookawayApi['camera']['report']>[0]): Promise<void> =>
+      bridge().camera.report(report),
+    getAssets: () => bridge().camera.getAssets(),
+  },
+
+  toast: {
+    onShow: (listener: Parameters<LookawayApi['toast']['onShow']>[0]) =>
+      bridge().toast.onShow(listener),
+  },
+
   stats: {
     getSummary: () => bridge().stats.getSummary(),
     getDaily: (days: number) => bridge().stats.getDaily(days),

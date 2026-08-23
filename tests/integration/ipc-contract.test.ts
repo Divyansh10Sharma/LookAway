@@ -18,6 +18,35 @@ const quitMock = vi.fn()
 const showMainMock = vi.fn()
 const showOverlayMenuMock = vi.fn()
 
+/** Stands in for GlassesService; its scheduling rules are unit-tested. */
+const glassesStub = {
+  getStatus: vi.fn(() => ({
+    kind: 'idle',
+    enabled: false,
+    nextCheckAt: null,
+    lastResult: null,
+    lastCheckedAt: null,
+    reason: null,
+    snoozedUntil: null,
+    consecutiveIgnoredToasts: 0,
+  })),
+  runCheckNow: vi.fn(async () => null),
+  snooze: vi.fn((minutes: number) => ({ kind: 'snoozed', snoozedUntil: minutes })),
+  startCalibration: vi.fn(() => ({
+    wearingSamples: 0,
+    notWearingSamples: 0,
+    targetPerClass: 10,
+  })),
+  submitSample: vi.fn(async (wearing: boolean) => ({
+    wearingSamples: wearing ? 1 : 0,
+    notWearingSamples: wearing ? 0 : 1,
+    targetPerClass: 10,
+  })),
+  finishCalibration: vi.fn(() => ({ ok: true, thresholds: [1], margin: 0.4, message: 'done' })),
+  cancelCalibration: vi.fn(),
+  handleReport: vi.fn(),
+}
+
 /** Stands in for StatsService; the bucket logic itself is unit-tested. */
 const statsStub = {
   getSummary: vi.fn(() => ({
@@ -142,6 +171,7 @@ const { registerWindowHandlers } = await import('@main/ipc/handlers/window')
 const { registerTimerHandlers } = await import('@main/ipc/handlers/timer')
 const { registerShortcutHandlers } = await import('@main/ipc/handlers/shortcuts')
 const { registerStatsHandlers } = await import('@main/ipc/handlers/stats')
+const { registerGlassesHandlers } = await import('@main/ipc/handlers/glasses')
 const { TimerService } = await import('@main/services/TimerService')
 const { DEFAULT_SETTINGS: DEFAULTS } = await import('@shared/schema/settings')
 
@@ -207,6 +237,15 @@ beforeEach(() => {
   registerTimerHandlers(registry, timer)
   registerShortcutHandlers(registry, shortcutsStub as never)
   registerStatsHandlers(registry, statsStub as never)
+  registerGlassesHandlers(registry, {
+    glasses: glassesStub as never,
+    listDevices: async () => [{ deviceId: 'cam-1', label: 'Built-in Camera' }],
+    readAssets: async () => ({
+      model: new ArrayBuffer(8),
+      wasmLoader: new ArrayBuffer(4),
+      wasmBinary: new ArrayBuffer(16),
+    }),
+  })
   registerAppHandlers(registry, { isDev: true, quit: quitMock })
   registerWindowHandlers(registry, {
     windows: new WindowManager(silentLogger),
@@ -515,5 +554,123 @@ describe('stats channels', () => {
 
     await invoke(INVOKE_CHANNELS.StatsClear)
     expect(statsStub.clear).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('glasses channels', () => {
+  it('reports status', async () => {
+    const status = (await invoke(INVOKE_CHANNELS.GlassesGetStatus)) as { enabled: boolean }
+    expect(status.enabled).toBe(false)
+  })
+
+  it('lists the cameras', async () => {
+    const devices = (await invoke(INVOKE_CHANNELS.GlassesListDevices)) as unknown[]
+    expect(devices).toHaveLength(1)
+  })
+
+  it('snoozes for a given number of minutes', async () => {
+    await invoke(INVOKE_CHANNELS.GlassesSnooze, { minutes: 30 })
+    expect(glassesStub.snooze).toHaveBeenCalledWith(30)
+  })
+
+  it.each([
+    ['zero minutes', { minutes: 0 }],
+    ['a negative snooze', { minutes: -5 }],
+    ['longer than a day', { minutes: 2000 }],
+    ['a fractional snooze', { minutes: 1.5 }],
+    ['no payload', undefined],
+  ])('rejects a snooze of %s', async (_label, request) => {
+    await expect(invoke(INVOKE_CHANNELS.GlassesSnooze, request)).rejects.toThrow()
+    expect(glassesStub.snooze).not.toHaveBeenCalled()
+  })
+
+  it('walks through a calibration', async () => {
+    await invoke(INVOKE_CHANNELS.GlassesStartCalibration)
+    const progress = (await invoke(INVOKE_CHANNELS.GlassesSubmitSample, {
+      wearing: true,
+    })) as { wearingSamples: number }
+    expect(progress.wearingSamples).toBe(1)
+
+    const outcome = (await invoke(INVOKE_CHANNELS.GlassesFinishCalibration)) as { ok: boolean }
+    expect(outcome.ok).toBe(true)
+  })
+
+  it('rejects a sample without a class', async () => {
+    await expect(invoke(INVOKE_CHANNELS.GlassesSubmitSample, {})).rejects.toThrow()
+    await expect(invoke(INVOKE_CHANNELS.GlassesSubmitSample, { wearing: 'yes' })).rejects.toThrow()
+    expect(glassesStub.submitSample).not.toHaveBeenCalled()
+  })
+})
+
+describe('camera channels', () => {
+  it('accepts a well-formed success report', async () => {
+    await invoke(INVOKE_CHANNELS.CameraReport, {
+      requestId: 'abc',
+      ok: true,
+      result: {
+        wearing: true,
+        confidence: 0.9,
+        faceFound: true,
+        durationMs: 120,
+        cameraOnMs: 400,
+      },
+      features: [0.1, 0.2],
+    })
+    expect(glassesStub.handleReport).toHaveBeenCalledTimes(1)
+  })
+
+  it('accepts a well-formed failure report', async () => {
+    await invoke(INVOKE_CHANNELS.CameraReport, {
+      requestId: 'abc',
+      ok: false,
+      errorName: 'NotAllowedError',
+    })
+    expect(glassesStub.handleReport).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    [
+      'a confidence above one',
+      {
+        requestId: 'a',
+        ok: true,
+        result: { wearing: true, confidence: 5, faceFound: true, durationMs: 1, cameraOnMs: 1 },
+        features: null,
+      },
+    ],
+    [
+      'a negative duration',
+      {
+        requestId: 'a',
+        ok: true,
+        result: { wearing: true, confidence: 0.5, faceFound: true, durationMs: -1, cameraOnMs: 1 },
+        features: null,
+      },
+    ],
+    ['a missing result', { requestId: 'a', ok: true, features: null }],
+    [
+      'a non-boolean faceFound',
+      {
+        requestId: 'a',
+        ok: true,
+        result: { wearing: null, confidence: 0.5, faceFound: 'yes', durationMs: 1, cameraOnMs: 1 },
+        features: null,
+      },
+    ],
+    ['no payload', undefined],
+  ])('rejects %s', async (_label, request) => {
+    await expect(invoke(INVOKE_CHANNELS.CameraReport, request)).rejects.toThrow()
+    expect(glassesStub.handleReport).not.toHaveBeenCalled()
+  })
+
+  it('hands over the vision runtime as bytes', async () => {
+    const assets = (await invoke(INVOKE_CHANNELS.CameraGetAssets)) as {
+      model: ArrayBuffer
+      wasmLoader: ArrayBuffer
+      wasmBinary: ArrayBuffer
+    }
+    expect(assets.model.byteLength).toBe(8)
+    expect(assets.wasmLoader.byteLength).toBe(4)
+    expect(assets.wasmBinary.byteLength).toBe(16)
   })
 })

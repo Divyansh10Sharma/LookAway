@@ -1,0 +1,77 @@
+/** Toast-only styling. The window is transparent, so the page paints nothing. */
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  background: transparent;
+  overflow: hidden;
+}
+
+body {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.toast-surface {
+  box-shadow:
+    0 12px 32px -12px rgb(0 0 0 / 0.6),
+    0 2px 8px -2px rgb(0 0 0 / 0.4);
+}
+
+/** In from the right on a spring, out on an ease — entrances get the character. */
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateX(110%);
+  }
+  60% {
+    opacity: 1;
+    transform: translateX(-2%);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes toast-out {
+  from {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(110%);
+  }
+}
+
+.toast-in {
+  animation: toast-in 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.toast-out {
+  animation: toast-out 180ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Reduced motion keeps the appearance but drops the travel: fade only. */
+  @keyframes toast-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+
+  @keyframes toast-out {
+    from {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+    }
+  }
+}

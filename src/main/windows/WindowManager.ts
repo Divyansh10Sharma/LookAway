@@ -75,6 +75,7 @@ export class WindowManager {
 
     const window = factory()
     this.windows.set(id, window)
+    this.forwardConsole(id, window)
     window.once('closed', () => {
       this.windows.delete(id)
       this.log.debug(`Window closed: ${id}`)
@@ -102,7 +103,35 @@ export class WindowManager {
   /** Registers a break window. They are created and torn down as a set. */
   addBreakWindow(window: BrowserWindow): void {
     this.breakWindows.add(window)
+    this.forwardConsole('break', window)
     window.once('closed', () => this.breakWindows.delete(window))
+  }
+
+  /**
+   * Mirrors a renderer's console into the main log.
+   *
+   * Warnings and errors always come through, because a renderer that fails
+   * silently is the hardest kind of bug to find — the hidden camera window has
+   * no UI at all, so without this a failed capture leaves no trace anywhere.
+   * Everything quieter is development-only noise.
+   */
+  private forwardConsole(id: string, window: BrowserWindow): void {
+    const verbose = process.env['ELECTRON_RENDERER_URL'] !== undefined
+
+    window.webContents.on('console-message', (event) => {
+      const text = `[${id}] ${event.message}`
+      if (event.level === 'error') this.log.error(text)
+      else if (event.level === 'warning') this.log.warn(text)
+      else if (verbose) this.log.debug(text)
+    })
+
+    window.webContents.on('preload-error', (_event, path, error) => {
+      this.log.error(`[${id}] preload failed at ${path}`, error)
+    })
+
+    window.webContents.on('did-fail-load', (_event, code, description) => {
+      this.log.error(`[${id}] failed to load: ${description} (${code})`)
+    })
   }
 
   getBreakWindows(): BrowserWindow[] {

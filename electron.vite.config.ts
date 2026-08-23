@@ -15,6 +15,8 @@ const rendererEntries = {
   index: r('src/renderer/index.html'),
   overlay: r('src/renderer/overlay.html'),
   break: r('src/renderer/break.html'),
+  toast: r('src/renderer/toast.html'),
+  camera: r('src/renderer/camera.html'),
 }
 
 const sharedAliases = {
@@ -64,6 +66,9 @@ export default defineConfig({
     // The dev server must be allowed to read the bundled assets, which sit
     // outside the renderer root.
     server: { fs: { allow: [r('.')] } },
+    // The inference worker is a module worker, matching what the development
+    // server produces, so development and the build behave identically.
+    worker: { format: 'es' },
     build: {
       rollupOptions: { input: rendererEntries },
     },

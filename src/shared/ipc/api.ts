@@ -16,6 +16,14 @@ import type { BreakEndedPayload, SettingsChangedPayload, TimerPostponeResponse }
 import type { PlaySoundPayload } from '../types/sound'
 import type { ShortcutStatus } from '../types/shortcuts'
 import type { DailyStats, StatsExport, StatsSummary } from '../types/stats'
+import type {
+  CalibrationOutcome,
+  CalibrationProgress,
+  CameraDevice,
+  GlassesResult,
+  GlassesStatus,
+} from '../types/glasses'
+import type { CaptureReport, CaptureRequest, ToastPayload, VisionAssets } from '../types/camera'
 import type { PostponeMinutes, TimerSnapshot } from '../types/timer'
 
 /** Call to stop listening. Every `on*` method returns one. */
@@ -44,6 +52,32 @@ export interface SettingsApi {
   set(path: SettingsPath, value: AnySettingsValue): Promise<Settings>
   reset(): Promise<Settings>
   onChanged(listener: (payload: SettingsChangedPayload) => void): Unsubscribe
+}
+
+export interface GlassesApi {
+  getStatus(): Promise<GlassesStatus>
+  runCheckNow(): Promise<GlassesResult | null>
+  listDevices(): Promise<readonly CameraDevice[]>
+  snooze(minutes: number): Promise<GlassesStatus>
+  startCalibration(): Promise<CalibrationProgress>
+  submitSample(wearing: boolean): Promise<CalibrationProgress>
+  finishCalibration(): Promise<CalibrationOutcome>
+  cancelCalibration(): Promise<void>
+  onResult(listener: (result: GlassesResult) => void): Unsubscribe
+  onStatus(listener: (status: GlassesStatus) => void): Unsubscribe
+  onCalibrationProgress(listener: (progress: CalibrationProgress) => void): Unsubscribe
+}
+
+/** Used only by the hidden camera window. */
+export interface CameraApi {
+  onCapture(listener: (request: CaptureRequest) => void): Unsubscribe
+  report(report: CaptureReport): Promise<void>
+  getAssets(): Promise<VisionAssets | null>
+}
+
+/** Used only by the toast window. */
+export interface ToastApi {
+  onShow(listener: (payload: ToastPayload) => void): Unsubscribe
 }
 
 export interface StatsApi {
@@ -78,6 +112,9 @@ export interface LookawayApi {
   readonly timer: TimerApi
   readonly sound: SoundApi
   readonly settings: SettingsApi
+  readonly glasses: GlassesApi
+  readonly camera: CameraApi
+  readonly toast: ToastApi
   readonly stats: StatsApi
   readonly shortcuts: ShortcutsApi
   readonly app: AppApi

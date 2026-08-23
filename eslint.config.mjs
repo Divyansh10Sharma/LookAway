@@ -8,6 +8,9 @@ import prettier from 'eslint-config-prettier'
 export default tseslint.config(
   {
     ignores: [
+      // Third-party build artefacts: MediaPipe's generated WASM loader, and
+      // anything else that arrives in resources/ already built.
+      'resources/**',
       'out/**',
       'dist/**',
       'release/**',

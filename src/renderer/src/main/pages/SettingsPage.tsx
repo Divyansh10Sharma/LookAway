@@ -32,6 +32,7 @@ import {
 } from '@renderer/components/ui'
 import { useState } from 'react'
 import { Modal } from '@renderer/components/ui'
+import { GlassesPanel } from '../components/GlassesPanel'
 
 export interface SettingsPageProps {
   readonly settings: Settings
@@ -409,6 +410,8 @@ export function SettingsPage({ settings, writer }: SettingsPageProps): React.JSX
           }
         />
       </Card>
+
+      <GlassesPanel settings={settings} write={write} />
 
       {/* ------------------------------------------------------- appearance */}
       <Card>
