@@ -433,3 +433,81 @@ question.
 macOS gets black-on-alpha `Template` variants so the icon follows the menu bar's theme; Windows
 and Linux get the coloured pair. **Packaging note for Phase 11:** `resources/tray/` must be listed
 in `extraResources`, since `TrayService` reads it from `process.resourcesPath` in production.
+
+## Phase 7 — Dashboard UI
+
+### D52. Controls own no copy of their value
+
+Every control writes straight to the main process, which validates, persists and broadcasts; the
+`settings` prop the page renders from _is_ that broadcast. There is no local mirror to drift, and
+a rejected write simply leaves the control where it was — the UI cannot show a value the store
+does not hold.
+
+The one exception is `Slider`, and it has to be: dragging fires dozens of changes a second, and
+each would be a schema validation and a disk flush. It holds the value locally while the pointer
+is down and calls `onCommit` once, on release. The number box beside it commits on blur or Enter,
+which also stops a half-typed `2` on its way to `25` being rejected as below the minimum.
+
+### D53. Two thousand-word settings pages are made scannable by one repeated shape
+
+`SettingRow` is label, a single line saying what the setting does, and the control — used for all
+twenty-odd settings. That regularity is what makes a page this long readable, and it is what
+SPEC.md §8 is describing.
+
+Dependent controls dim rather than vanish: the glasses interval is visible but disabled while
+glasses mode is off, so the page does not reflow as you toggle things and you can see what
+enabling it would give you.
+
+### D54. `Slider` adjusts state during render, not in an effect
+
+Syncing a prop into state inside `useEffect` is a lint error under `react-hooks`, and rightly so:
+it paints the stale value first and the correct one a frame later. The component compares the
+prop against a `lastCommitted` state value during render and adjusts if they differ — React's own
+documented shape for "reset state when a prop changes".
+
+### D55. Native `<select>` and native `<dialog>`
+
+`Select` is a styled native `<select>`, and `Modal` is a real `<dialog>`. Both bring keyboard
+navigation, type-ahead, focus trapping and Escape handling that a div-based reimplementation gets
+subtly wrong, and SPEC.md §8 asks for full keyboard navigation. The styling covers the parts that
+are stylable and leaves the popup itself to the platform, which is also what makes it feel native.
+
+### D56. The theme is CSS variables and one attribute
+
+`useTheme` resolves `system` against `prefers-color-scheme`, _follows_ it live, and writes
+`data-theme` onto the document element. Every colour in the app is a variable, so a theme change
+is one attribute write and no component re-renders at all. The accent works the same way: setting
+`--accent` repaints every control that references it.
+
+Verified against the running app: switching Theme to Light and the accent to emerald repainted
+the whole window immediately, with no restart.
+
+### D57. The chart is forty lines of SVG
+
+SPEC.md §7 asks for a hand-rolled chart, and for seven stacked bars that is the right call by a
+wide margin — a charting library is hundreds of kilobytes to draw seven rectangles. Taken breaks
+sit below skipped ones so the useful comparison is read off the base line, which is the only place
+a stacked bar is honest. A day with no activity gets a thin stub rather than nothing, so the
+absence is visibly a zero rather than a gap.
+
+### D58. Inter is committed to the repository, not installed as a dependency
+
+`resources/fonts/` holds the two Latin subsets of Inter Variable, lifted from
+`@fontsource-variable/inter` and committed alongside the SIL licence, with a README recording
+exactly how to refresh them. The package itself is _not_ a dependency: the files never change, and
+carrying a dependency to supply two static files that must be bundled anyway is not worth it.
+
+### D59. The full-screen toggle is disabled where the guard cannot work
+
+Following D45: on Windows and Linux the switch is disabled, carries a tooltip explaining that
+detecting another app's full-screen state needs an API the platform does not offer, and shows a
+"macOS only" badge. Offering a switch that silently does nothing would be worse than not offering
+one.
+
+### D60. The network-purity scan matches call syntax, not bare words
+
+The About page explains to the user, in prose, that the app makes no `fetch` calls — and the
+original scan flagged it, because it matched the word. The pattern now requires call syntax
+(`fetch(`, `new WebSocket`, `navigator.sendBeacon(`, `.open('POST'`), and the test carries eight
+positive and four negative cases pinning down that it still catches every real violation. A test
+that fires on prose is a test people learn to work around.

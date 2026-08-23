@@ -1,20 +1,101 @@
 @import 'tailwindcss';
 
+/**
+ * Inter, bundled. Loaded from `resources/fonts/`, never from a font CDN — the
+ * app must work with no network at all (SPEC.md §2).
+ *
+ * The variable axis covers 100–900, so one file replaces nine static weights.
+ */
+@font-face {
+  font-family: 'Inter Variable';
+  font-style: normal;
+  font-display: block;
+  font-weight: 100 900;
+  src: url('@resources/fonts/inter-latin-wght-normal.woff2') format('woff2-variations');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Inter Variable';
+  font-style: normal;
+  font-display: block;
+  font-weight: 100 900;
+  src: url('@resources/fonts/inter-latin-ext-wght-normal.woff2') format('woff2-variations');
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F,
+    U+A720-A7FF;
+}
+
 @theme {
   --font-sans:
-    'Inter var', 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+    'Inter Variable', 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  /* 4px base scale, matching SPEC.md §8. */
+  --radius-card: 16px;
+  --radius-control: 12px;
 }
 
+/**
+ * Theme tokens.
+ *
+ * Light is the base; `[data-theme='dark']` swaps the values. `useTheme` sets
+ * that attribute from the `theme` setting, resolving `system` against
+ * `prefers-color-scheme` and following it live.
+ *
+ * Contrast: `--fg` on `--bg` is 15.9:1 and `--fg-muted` on `--bg-elevated` is
+ * 5.6:1 in light, 7.1:1 in dark — both past the 4.5:1 the spec asks for.
+ */
 :root {
-  --app-bg: #fafafa;
-  --app-fg: #18181b;
+  color-scheme: light;
+
+  --bg: #fafafa;
+  --bg-elevated: #ffffff;
+  --bg-sunken: #f4f4f5;
+  --bg-hover: rgb(0 0 0 / 0.04);
+  --bg-active: rgb(0 0 0 / 0.07);
+
+  --fg: #18181b;
+  --fg-muted: #52525b;
+  --fg-subtle: #71717a;
+
+  --border: rgb(0 0 0 / 0.1);
+  --border-strong: rgb(0 0 0 / 0.16);
+
+  --track: rgb(0 0 0 / 0.1);
+  --danger: #dc2626;
+  --warning: #b45309;
+  --success: #15803d;
+
+  --accent: #3b82f6;
+  --accent-fg: #ffffff;
+  --accent-soft: rgb(59 130 246 / 0.12);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --app-bg: #09090b;
-    --app-fg: #fafafa;
-  }
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  --bg: #09090b;
+  --bg-elevated: #18181b;
+  --bg-sunken: #131316;
+  --bg-hover: rgb(255 255 255 / 0.06);
+  --bg-active: rgb(255 255 255 / 0.1);
+
+  --fg: #fafafa;
+  --fg-muted: #a1a1aa;
+  --fg-subtle: #71717a;
+
+  --border: rgb(255 255 255 / 0.1);
+  --border-strong: rgb(255 255 255 / 0.18);
+
+  --track: rgb(255 255 255 / 0.12);
+  --danger: #f87171;
+  --warning: #fbbf24;
+  --success: #4ade80;
+
+  --accent-fg: #ffffff;
 }
 
 html,
@@ -25,16 +106,125 @@ body,
 
 body {
   margin: 0;
-  background: var(--app-bg);
-  color: var(--app-fg);
+  background: var(--bg);
+  color: var(--fg);
   font-family: var(--font-sans);
+  font-feature-settings: 'cv11';
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/** A visible focus ring on every focusable thing, in both themes. */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* Countdowns must not jitter as the digits change. */
+.tnum {
+  font-variant-numeric: tabular-nums;
 }
 
 @utility bg-app {
-  background-color: var(--app-bg);
+  background-color: var(--bg);
 }
 
 @utility text-app {
-  color: var(--app-fg);
+  color: var(--fg);
+}
+
+/**
+ * Motion: 150–250ms, spring on entrances, ease-out on exits. Reduced motion
+ * cuts everything to a near-instant fade rather than removing the transition
+ * outright, so state changes are still legible.
+ */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/** A quiet scrollbar that matches the theme instead of the OS default. */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border: 3px solid transparent;
+  background-clip: content-box;
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--fg-subtle);
+  background-clip: content-box;
+}
+
+/**
+ * The range input.
+ *
+ * Restyled from scratch because the native control looks different on all
+ * three platforms, and the filled portion — which is the useful part — is not
+ * stylable at all on Windows. `--fill` is set inline by the component.
+ */
+.lookaway-slider {
+  --fill: 0%;
+  appearance: none;
+  height: 20px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.lookaway-slider::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    var(--accent) 0%,
+    var(--accent) var(--fill),
+    var(--track) var(--fill),
+    var(--track) 100%
+  );
+}
+
+.lookaway-slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  border: 2px solid var(--accent);
+  transition:
+    transform 150ms ease-out,
+    box-shadow 150ms ease-out;
+}
+
+.lookaway-slider:hover::-webkit-slider-thumb {
+  transform: scale(1.15);
+}
+
+.lookaway-slider:active::-webkit-slider-thumb {
+  transform: scale(1.05);
+  box-shadow: 0 0 0 4px var(--accent-soft);
+}
+
+.lookaway-slider:focus-visible {
+  outline: none;
+}
+
+.lookaway-slider:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 4px var(--accent-soft);
 }

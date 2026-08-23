@@ -15,6 +15,7 @@ import type { ResolvedPosition } from '../utils/geometry'
 import type { BreakEndedPayload, SettingsChangedPayload, TimerPostponeResponse } from './contract'
 import type { PlaySoundPayload } from '../types/sound'
 import type { ShortcutStatus } from '../types/shortcuts'
+import type { DailyStats, StatsExport, StatsSummary } from '../types/stats'
 import type { PostponeMinutes, TimerSnapshot } from '../types/timer'
 
 /** Call to stop listening. Every `on*` method returns one. */
@@ -45,6 +46,13 @@ export interface SettingsApi {
   onChanged(listener: (payload: SettingsChangedPayload) => void): Unsubscribe
 }
 
+export interface StatsApi {
+  getSummary(): Promise<StatsSummary>
+  getDaily(days: number): Promise<readonly DailyStats[]>
+  export(): Promise<StatsExport>
+  clear(): Promise<void>
+}
+
 export interface ShortcutsApi {
   getStatus(): Promise<readonly ShortcutStatus[]>
   onChanged(listener: (statuses: readonly ShortcutStatus[]) => void): Unsubscribe
@@ -70,6 +78,7 @@ export interface LookawayApi {
   readonly timer: TimerApi
   readonly sound: SoundApi
   readonly settings: SettingsApi
+  readonly stats: StatsApi
   readonly shortcuts: ShortcutsApi
   readonly app: AppApi
   readonly window: WindowApi

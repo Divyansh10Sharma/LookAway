@@ -18,6 +18,47 @@ const quitMock = vi.fn()
 const showMainMock = vi.fn()
 const showOverlayMenuMock = vi.fn()
 
+/** Stands in for StatsService; the bucket logic itself is unit-tested. */
+const statsStub = {
+  getSummary: vi.fn(() => ({
+    breaksCompleted: 4,
+    breaksSkipped: 1,
+    screenTimeMs: 3_600_000,
+    longestStreak: 3,
+    adherence: 0.8,
+    glassesCompliance: null,
+    daysTracked: 2,
+  })),
+  getRecent: vi.fn((days: number) =>
+    Array.from({ length: days }, (_unused, index) => ({
+      day: `2026-05-${String(14 + index).padStart(2, '0')}`,
+      breaksCompleted: index,
+      breaksSkipped: 0,
+      naturalBreaks: 0,
+      screenTimeMs: 0,
+      glassesChecks: 0,
+      glassesChecksWithFace: 0,
+      glassesChecksWearing: 0,
+    })),
+  ),
+  export: vi.fn(() => ({
+    exportedAt: '2026-05-20T10:00:00.000Z',
+    appVersion: '1.0.0',
+    retentionDays: 30,
+    summary: {
+      breaksCompleted: 4,
+      breaksSkipped: 1,
+      screenTimeMs: 0,
+      longestStreak: 3,
+      adherence: 0.8,
+      glassesCompliance: null,
+      daysTracked: 2,
+    },
+    daily: [],
+  })),
+  clear: vi.fn(),
+}
+
 /** Stands in for ShortcutService; registration itself is unit-tested. */
 const shortcutsStub = {
   getStatuses: vi.fn(() => [
@@ -100,6 +141,7 @@ const { registerAppHandlers } = await import('@main/ipc/handlers/app')
 const { registerWindowHandlers } = await import('@main/ipc/handlers/window')
 const { registerTimerHandlers } = await import('@main/ipc/handlers/timer')
 const { registerShortcutHandlers } = await import('@main/ipc/handlers/shortcuts')
+const { registerStatsHandlers } = await import('@main/ipc/handlers/stats')
 const { TimerService } = await import('@main/services/TimerService')
 const { DEFAULT_SETTINGS: DEFAULTS } = await import('@shared/schema/settings')
 
@@ -164,6 +206,7 @@ beforeEach(() => {
   registerSettingsHandlers(registry, settings)
   registerTimerHandlers(registry, timer)
   registerShortcutHandlers(registry, shortcutsStub as never)
+  registerStatsHandlers(registry, statsStub as never)
   registerAppHandlers(registry, { isDev: true, quit: quitMock })
   registerWindowHandlers(registry, {
     windows: new WindowManager(silentLogger),
@@ -439,5 +482,38 @@ describe('shortcut channels', () => {
       registered: false,
       problem: 'taken-by-another-app',
     })
+  })
+})
+
+describe('stats channels', () => {
+  it('returns the summary', async () => {
+    const summary = (await invoke(INVOKE_CHANNELS.StatsGetSummary)) as { breaksCompleted: number }
+    expect(summary.breaksCompleted).toBe(4)
+  })
+
+  it('returns the requested number of days', async () => {
+    const daily = (await invoke(INVOKE_CHANNELS.StatsGetDaily, { days: 7 })) as unknown[]
+    expect(daily).toHaveLength(7)
+    expect(statsStub.getRecent).toHaveBeenCalledWith(7)
+  })
+
+  it.each([
+    ['zero days', { days: 0 }],
+    ['a negative count', { days: -1 }],
+    ['more than the retention window', { days: 400 }],
+    ['a fractional count', { days: 1.5 }],
+    ['a string', { days: '7' }],
+    ['no payload', undefined],
+  ])('rejects %s', async (_label, request) => {
+    await expect(invoke(INVOKE_CHANNELS.StatsGetDaily, request)).rejects.toThrow()
+    expect(statsStub.getRecent).not.toHaveBeenCalled()
+  })
+
+  it('exports and clears', async () => {
+    const exported = (await invoke(INVOKE_CHANNELS.StatsExport)) as { appVersion: string }
+    expect(exported.appVersion).toBe('1.0.0')
+
+    await invoke(INVOKE_CHANNELS.StatsClear)
+    expect(statsStub.clear).toHaveBeenCalledTimes(1)
   })
 })

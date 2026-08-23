@@ -21,6 +21,11 @@ export const INVOKE_CHANNELS = {
   SettingsSet: 'settings:set',
   SettingsReset: 'settings:reset',
 
+  StatsGetSummary: 'stats:getSummary',
+  StatsGetDaily: 'stats:getDaily',
+  StatsExport: 'stats:export',
+  StatsClear: 'stats:clear',
+
   ShortcutsGetStatus: 'shortcuts:getStatus',
 
   AppGetInfo: 'app:getInfo',

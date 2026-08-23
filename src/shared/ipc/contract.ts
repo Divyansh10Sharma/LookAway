@@ -13,6 +13,7 @@ import type { AppInfo } from '../types/app'
 import type { BreakOutcome, PostponeMinutes, TimerSnapshot } from '../types/timer'
 import type { PlaySoundPayload } from '../types/sound'
 import type { ShortcutStatus } from '../types/shortcuts'
+import type { DailyStats, StatsExport, StatsSummary } from '../types/stats'
 import type { DisplayLayout } from '../types/window'
 import type { ResolvedPosition } from '../utils/geometry'
 import type { EventChannel, InvokeChannel, IpcChannel } from './channels'
@@ -60,6 +61,11 @@ export interface IpcInvokeMap {
   'settings:get': { request: { path: SettingsPath }; response: AnySettingsValue }
   'settings:set': { request: SettingsSetRequest; response: Settings }
   'settings:reset': { request: void; response: Settings }
+
+  'stats:getSummary': { request: void; response: StatsSummary }
+  'stats:getDaily': { request: { days: number }; response: readonly DailyStats[] }
+  'stats:export': { request: void; response: StatsExport }
+  'stats:clear': { request: void; response: void }
 
   'shortcuts:getStatus': { request: void; response: readonly ShortcutStatus[] }
 

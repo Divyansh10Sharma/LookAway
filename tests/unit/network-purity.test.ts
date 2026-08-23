@@ -28,8 +28,22 @@ const forbiddenModules = [
 ]
 
 const importPattern = /(?:import[^'"]*?from\s*|import\s*\(\s*|require\s*\(\s*)['"]([^'"]+)['"]/g
-const networkCallPattern =
-  /\b(?:fetch|XMLHttpRequest|WebSocket|EventSource|navigator\.sendBeacon)\b/
+/**
+ * Matches a network *call*, not a mention of one.
+ *
+ * The first version matched the bare words, which flagged the About page for
+ * explaining to the user — in prose — that the app makes no `fetch` calls.
+ * Requiring call syntax keeps every real violation and drops the false ones.
+ * The cases below pin down both halves of that.
+ */
+const networkCallPattern = new RegExp(
+  [
+    String.raw`(?:^|[^.\w])(?:fetch|window\.fetch|globalThis\.fetch)\s*\(`,
+    String.raw`new\s+(?:WebSocket|XMLHttpRequest|EventSource)\b`,
+    String.raw`\bnavigator\.sendBeacon\s*\(`,
+    String.raw`\.open\s*\(\s*['"](?:GET|POST|PUT|DELETE|PATCH)['"]`,
+  ].join('|'),
+)
 
 function collectSourceFiles(dir: string): string[] {
   let entries: string[]
@@ -50,6 +64,28 @@ const runtimeFiles = runtimeRoots.flatMap((root) => collectSourceFiles(join(proj
 describe('network purity', () => {
   it('scans at least one runtime source file', () => {
     expect(runtimeFiles.length).toBeGreaterThan(0)
+  })
+
+  it.each([
+    ['a bare fetch', "await fetch('https://example.com')"],
+    ['a window fetch', 'window.fetch(url)'],
+    ['a globalThis fetch', 'void globalThis.fetch(url)'],
+    ['a websocket', "const socket = new WebSocket('wss://example.com')"],
+    ['an XHR', 'const request = new XMLHttpRequest()'],
+    ['an event source', "new EventSource('/stream')"],
+    ['a beacon', 'navigator.sendBeacon(url, body)'],
+    ['an XHR open', "request.open('POST', url)"],
+  ])('the scan still catches %s', (_label, code) => {
+    expect(networkCallPattern.test(code)).toBe(true)
+  })
+
+  it.each([
+    ['prose about fetch', 'the app makes no fetch call anywhere'],
+    ['a method that merely ends in fetch', 'store.prefetch(key)'],
+    ['an unrelated open', "dialog.open('settings')"],
+    ['a property named fetch', 'const { fetch: label } = strings'],
+  ])('the scan does not flag %s', (_label, code) => {
+    expect(networkCallPattern.test(code)).toBe(false)
   })
 
   it.each(runtimeFiles.map((file) => [relative(projectRoot, file).split(sep).join('/'), file]))(

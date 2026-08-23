@@ -20,6 +20,7 @@ import type {
 } from '@shared/ipc/contract'
 import type { PlaySoundPayload } from '@shared/types/sound'
 import type { ShortcutStatus } from '@shared/types/shortcuts'
+import type { DailyStats, StatsExport, StatsSummary } from '@shared/types/stats'
 import type { Settings } from '@shared/schema/settings'
 import type { AnySettingsValue, SettingsPath } from '@shared/schema/paths'
 import type { AppInfo } from '@shared/types/app'
@@ -66,6 +67,13 @@ const api = {
     reset: (): Promise<Settings> => ipcRenderer.invoke(INVOKE_CHANNELS.SettingsReset),
     onChanged: (listener: (payload: SettingsChangedPayload) => void): Unsubscribe =>
       subscribe(EVENT_CHANNELS.SettingsChanged, listener),
+  },
+  stats: {
+    getSummary: (): Promise<StatsSummary> => ipcRenderer.invoke(INVOKE_CHANNELS.StatsGetSummary),
+    getDaily: (days: number): Promise<readonly DailyStats[]> =>
+      ipcRenderer.invoke(INVOKE_CHANNELS.StatsGetDaily, { days }),
+    export: (): Promise<StatsExport> => ipcRenderer.invoke(INVOKE_CHANNELS.StatsExport),
+    clear: (): Promise<void> => ipcRenderer.invoke(INVOKE_CHANNELS.StatsClear),
   },
   shortcuts: {
     getStatus: (): Promise<readonly ShortcutStatus[]> =>

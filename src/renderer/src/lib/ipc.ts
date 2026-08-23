@@ -86,6 +86,13 @@ export const ipc = {
     onChanged: onSettingsChanged,
   },
 
+  stats: {
+    getSummary: () => bridge().stats.getSummary(),
+    getDaily: (days: number) => bridge().stats.getDaily(days),
+    export: () => bridge().stats.export(),
+    clear: (): Promise<void> => bridge().stats.clear(),
+  },
+
   shortcuts: {
     getStatus: () => bridge().shortcuts.getStatus(),
     onChanged: (listener: Parameters<LookawayApi['shortcuts']['onChanged']>[0]) =>

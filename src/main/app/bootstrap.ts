@@ -21,6 +21,8 @@ import { TrayService } from '@main/services/TrayService'
 import { ShortcutService } from '@main/services/ShortcutService'
 import { IdleService } from '@main/services/IdleService'
 import { FullscreenWatcher } from '@main/services/FullscreenWatcher'
+import { StatsService } from '@main/services/StatsService'
+import { setAutoLaunch } from '@main/app/autoLaunch'
 import { WindowManager } from '@main/windows/WindowManager'
 import { createMainWindow } from '@main/windows/mainWindow'
 import { showOverlayMenu } from '@main/windows/appMenu'
@@ -30,6 +32,8 @@ import { registerAppHandlers } from '@main/ipc/handlers/app'
 import { registerTimerHandlers } from '@main/ipc/handlers/timer'
 import { registerWindowHandlers } from '@main/ipc/handlers/window'
 import { registerShortcutHandlers } from '@main/ipc/handlers/shortcuts'
+import { registerStatsHandlers } from '@main/ipc/handlers/stats'
+import { app } from 'electron'
 import { EVENT_CHANNELS } from '@shared/ipc/channels'
 import type { SettingsPath } from '@shared/schema/paths'
 import { createLogger, type Logger } from '@main/app/logging'
@@ -61,6 +65,7 @@ export class Application {
   private shortcuts: ShortcutService | null = null
   private idle: IdleService | null = null
   private fullscreen: FullscreenWatcher | null = null
+  private stats: StatsService | null = null
 
   constructor(private readonly deps: ApplicationDeps) {
     this.log = createLogger('app')
@@ -105,6 +110,7 @@ export class Application {
     const shortcuts = new ShortcutService({ settings, timer })
     const idle = new IdleService({ timer })
     const fullscreen = new FullscreenWatcher({ settings, timer })
+    const stats = new StatsService({ settings, timer, appVersion: app.getVersion() })
 
     this.settings = settings
     this.displays = displays
@@ -115,6 +121,7 @@ export class Application {
     this.shortcuts = shortcuts
     this.idle = idle
     this.fullscreen = fullscreen
+    this.stats = stats
 
     shortcuts.onChange((statuses) =>
       this.windows.broadcast(EVENT_CHANNELS.ShortcutsChanged, { statuses }),
@@ -127,10 +134,13 @@ export class Application {
       // Interval lengths and guard behaviour can change mid-cycle.
       if (touches(changedPaths, 'timer')) timer.notifySettingsChanged()
       if (touches(changedPaths, 'shortcuts')) shortcuts.apply()
+      if (changedPaths.includes('launchAtLogin')) {
+        void this.applyAutoLaunch(settings.get('launchAtLogin'))
+      }
       this.applyOverlaySettings(changedPaths)
     })
 
-    this.registerHandlers(settings, displays, timer, overlay, shortcuts)
+    this.registerHandlers(settings, displays, timer, overlay, shortcuts, stats)
 
     if (settings.get('startTimerOnLaunch')) timer.start()
     overlay.sync()
@@ -138,6 +148,8 @@ export class Application {
     shortcuts.apply()
     idle.start()
     fullscreen.start()
+    stats.start()
+    void this.applyAutoLaunch(settings.get('launchAtLogin'))
     this.showMain()
 
     await Promise.resolve()
@@ -146,6 +158,7 @@ export class Application {
   /** Tears services down in the reverse of the order they were built. */
   stop(): void {
     this.registry.dispose()
+    this.stats?.dispose()
     this.fullscreen?.dispose()
     this.idle?.dispose()
     this.shortcuts?.dispose()
@@ -167,9 +180,11 @@ export class Application {
     timer: TimerService,
     overlay: OverlayService,
     shortcuts: ShortcutService,
+    stats: StatsService,
   ): void {
     registerSettingsHandlers(this.registry, settings)
     registerShortcutHandlers(this.registry, shortcuts)
+    registerStatsHandlers(this.registry, stats)
     registerAppHandlers(this.registry, { isDev: this.deps.isDev, quit: this.deps.quit })
     registerTimerHandlers(this.registry, timer)
     registerWindowHandlers(this.registry, {
@@ -190,6 +205,15 @@ export class Application {
     })
 
     this.registry.assertComplete()
+  }
+
+  /**
+   * Registers or unregisters the login item. A platform that refuses puts the
+   * setting back, so the switch never claims something that is not true.
+   */
+  private async applyAutoLaunch(enabled: boolean): Promise<void> {
+    const applied = await setAutoLaunch(enabled)
+    if (!applied && enabled) this.settings?.set('launchAtLogin', false)
   }
 
   /** Applies whichever overlay concerns a settings change touched. */

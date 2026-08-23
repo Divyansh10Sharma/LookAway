@@ -1,58 +1,88 @@
-import { useEffect, useState } from 'react'
-import { Eye } from 'lucide-react'
-import { ipc } from '@renderer/lib/ipc'
-import type { AppInfo } from '@shared/types/app'
-import type { Settings } from '@shared/schema/settings'
-
 /**
- * Placeholder dashboard.
+ * The dashboard.
  *
- * It exists to prove the foundations wire up end to end — preload bridge,
- * typed IPC, settings load and the change event. The real dashboard replaces it
- * in Phase 7.
+ * A sidebar of four pages and a content area, exactly as SPEC.md §8 lays out.
+ * Every page reads from the same live `settings` and `timer` state, so a
+ * change made in Settings is visible on the Dashboard before the mouse has
+ * moved.
  */
+
+import { useState } from 'react'
+import { BarChart3, Gauge, Info, Settings as SettingsIcon } from 'lucide-react'
+import { cn } from '@renderer/lib/cn'
+import { useSettings } from '@renderer/hooks/useSettings'
+import { useTimerState } from '@renderer/hooks/useTimerState'
+import { useTheme } from '@renderer/hooks/useTheme'
+import { useSettingWriter } from '@renderer/hooks/useSettingWriter'
+import { DashboardPage } from './pages/DashboardPage'
+import { SettingsPage } from './pages/SettingsPage'
+import { StatsPage } from './pages/StatsPage'
+import { AboutPage } from './pages/AboutPage'
+
+const PAGES = [
+  { id: 'dashboard', label: 'Dashboard', icon: Gauge },
+  { id: 'settings', label: 'Settings', icon: SettingsIcon },
+  { id: 'stats', label: 'Stats', icon: BarChart3 },
+  { id: 'about', label: 'About', icon: Info },
+] as const
+
+type PageId = (typeof PAGES)[number]['id']
+
 export function App(): React.JSX.Element {
-  const [info, setInfo] = useState<AppInfo | null>(null)
-  const [settings, setSettings] = useState<Settings | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const settings = useSettings()
+  const timer = useTimerState()
+  const writer = useSettingWriter()
+  const [page, setPage] = useState<PageId>('dashboard')
 
-  useEffect(() => {
-    let cancelled = false
+  useTheme(settings?.theme, settings?.accent)
 
-    void (async () => {
-      try {
-        const [appInfo, loaded] = await Promise.all([ipc.app.getInfo(), ipc.settings.getAll()])
-        if (cancelled) return
-        setInfo(appInfo)
-        setSettings(loaded)
-      } catch (cause) {
-        if (!cancelled) setError(cause instanceof Error ? cause.message : String(cause))
-      }
-    })()
-
-    const unsubscribe = ipc.settings.onChanged((next) => setSettings(next))
-
-    return () => {
-      cancelled = true
-      unsubscribe()
-    }
-  }, [])
+  if (!settings) {
+    return (
+      <div className="grid h-full place-items-center text-sm text-[var(--fg-muted)]">
+        Starting up…
+      </div>
+    )
+  }
 
   return (
-    <main className="flex h-full flex-col items-center justify-center gap-3 px-8 text-center">
-      <Eye className="h-10 w-10 opacity-70" aria-hidden />
-      <h1 className="text-2xl font-semibold tracking-tight">LookAway</h1>
+    <div className="flex h-full">
+      <nav
+        aria-label="Sections"
+        className="flex w-52 shrink-0 flex-col gap-1 border-r border-[var(--border)] bg-[var(--bg-sunken)] p-3"
+      >
+        <div className="px-2 pt-1 pb-4">
+          <p className="text-[13px] font-semibold tracking-tight">LookAway</p>
+          <p className="text-[11px] text-[var(--fg-subtle)]">Eye care, quietly</p>
+        </div>
 
-      {error ? (
-        <p className="max-w-md text-sm text-red-400">{error}</p>
-      ) : (
-        <p className="text-sm opacity-60">
-          {info ? `v${info.version} · ${info.platform}` : 'Connecting…'}
-          {settings ? ` · ${settings.timer.workMinutes}-minute cycle` : ''}
-        </p>
-      )}
+        {PAGES.map(({ id, label, icon: Icon }) => (
+          <button
+            key={id}
+            type="button"
+            aria-current={page === id ? 'page' : undefined}
+            onClick={() => setPage(id)}
+            className={cn(
+              'flex items-center gap-2.5 rounded-[var(--radius-control)] px-3 py-2',
+              'text-left text-[13px] font-medium transition-colors duration-150',
+              page === id
+                ? 'bg-[var(--bg-elevated)] text-[var(--fg)] shadow-sm'
+                : 'text-[var(--fg-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--fg)]',
+            )}
+          >
+            <Icon className="h-4 w-4 shrink-0" aria-hidden />
+            {label}
+          </button>
+        ))}
+      </nav>
 
-      <p className="text-xs opacity-40">Foundations wired. Dashboard arrives in Phase 7.</p>
-    </main>
+      <main className="min-w-0 flex-1 overflow-y-auto">
+        <div className="mx-auto max-w-3xl px-7 py-7">
+          {page === 'dashboard' ? <DashboardPage settings={settings} timer={timer} /> : null}
+          {page === 'settings' ? <SettingsPage settings={settings} writer={writer} /> : null}
+          {page === 'stats' ? <StatsPage settings={settings} writer={writer} /> : null}
+          {page === 'about' ? <AboutPage /> : null}
+        </div>
+      </main>
+    </div>
   )
 }
