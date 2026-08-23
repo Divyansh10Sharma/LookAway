@@ -361,3 +361,75 @@ SPEC.md §4. The dependency graph moved to an `Application` class, leaving `inde
 that do nothing but set up logging, take the single-instance lock, and hand over to `Lifecycle`.
 The two hold mutual references — `Application` needs `quit`, `Lifecycle` needs `start` — so both
 consts carry explicit type annotations, which TypeScript cannot infer through the cycle.
+
+## Phase 6 — Tray, shortcuts, idle, power
+
+### D45. The full-screen guard works on macOS and says so plainly elsewhere
+
+Electron exposes nothing about another application's foreground window, and this project takes no
+native dependencies. On macOS there is a real signal: a full-screen app hides the menu bar and the
+dock, which makes the primary display's work area equal its full bounds. `FullscreenWatcher` reads
+that. On Windows and Linux there is no equivalent without calling the platform API through native
+code, so the watcher reports `supported: false`, never starts its poller, and the dashboard will
+say the guard is unavailable rather than offering a switch that quietly does nothing.
+
+SPEC.md §5 asks to "detect per-OS as best you can; degrade gracefully where you can't". Pretending
+to support it everywhere would have been the worse reading.
+
+### D46. Releasing an automatic pause is never gated on the setting that caused it
+
+Found by a test. `notifyFullscreen(false)` used to return early when `pauseOnFullscreen` was off —
+so turning the setting off while the guard was applied stranded the timer in `AUTO_PAUSED` with
+nothing left that could release it. Releasing now always runs, and `notifySettingsChanged` also
+releases the guard the moment the setting is switched off, rather than waiting up to three seconds
+for the watcher's next poll.
+
+The general rule: a guard must be at least as easy to remove as it was to apply.
+
+### D47. Settings version 2 adds a `hints` section
+
+One-time hints — the Windows "your app is still in the tray" balloon, and the overlay coach-mark
+in Phase 9 — each need a flag that flips once and never flips back. They live in a new `hints`
+section, which meant a real migration rather than a hypothetical one.
+
+The v1 → v2 migration marks _existing_ users as having already seen every hint. Someone upgrading
+has been running the app for weeks; explaining where the window went would be noise. A fresh
+install starts with both flags false and gets the hints properly.
+
+### D48. Idle is polled, because no platform reports it as an event
+
+There is no "the user went idle" notification anywhere. `getSystemIdleTime` is cheap and the
+shortest threshold the schema allows is 30 seconds, so a five-second poll notices an absence well
+inside the resolution anyone perceives. A platform that cannot report idle time at all (some Linux
+sessions) logs a warning and keeps the timer running rather than failing.
+
+### D49. Shortcut failures are data, not errors
+
+A global shortcut is a shared resource: another application may already own the combination.
+`ShortcutService` reports a typed status per action — registered, or `taken-by-another-app`,
+`duplicate`, or `invalid` — and the dashboard turns that into the inline warning SPEC.md §7 asks
+for. One clash costs only that shortcut; the other three still register. Accelerators are sanity-
+checked before being handed to Electron, which throws rather than returning false on a malformed
+string.
+
+### D50. One menu template, two surfaces
+
+SPEC.md §7 asks for the tray menu to mirror the overlay's, so `windows/appMenu.ts` (renamed from
+`overlayMenu.ts`) owns one template that both build from. "Hide overlay" became a "Show overlay"
+checkbox in the process: from the tray, that is the only way back once the overlay is hidden.
+
+The tray tooltip updates about once a second, which is cheap. The native menu is rebuilt only when
+the phase changes or a setting it displays changes, because rebuilding a native menu every second
+is not.
+
+### D51. Icons are drawn by a script, not downloaded
+
+`scripts/generate-icons.mjs` rasterises the eye mark — a vesica outline with a filled pupil — and
+writes the PNGs with a small encoder built on `node:zlib`. The mark was chosen because it survives
+being sixteen pixels wide, which most eye glyphs do not. 4×4 supersampling gives the antialiasing
+that keeps it legible at tray size. Same reasoning as the sounds: nothing downloaded, no licence
+question.
+
+macOS gets black-on-alpha `Template` variants so the icon follows the menu bar's theme; Windows
+and Linux get the coloured pair. **Packaging note for Phase 11:** `resources/tray/` must be listed
+in `extraResources`, since `TrayService` reads it from `process.resourcesPath` in production.

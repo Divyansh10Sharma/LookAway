@@ -18,8 +18,25 @@ export type SettingsMigration = (input: Record<string, unknown>) => Record<strin
  */
 const migrateV0ToV1: SettingsMigration = (input) => ({ ...input, version: 1 })
 
+/**
+ * Version 2 added the `hints` section, which records which one-time hints the
+ * user has already been shown. An older store has seen none of them — but it
+ * has also been running for a while, so the tray balloon explaining where the
+ * app went would be noise. Existing users are marked as having seen it.
+ */
+const migrateV1ToV2: SettingsMigration = (input) => {
+  const existing = input['hints']
+  const hints = typeof existing === 'object' && existing !== null ? existing : {}
+  return {
+    ...input,
+    version: 2,
+    hints: { trayBalloonShown: true, overlayCoachMarkShown: true, ...hints },
+  }
+}
+
 export const MIGRATIONS: Readonly<Record<number, SettingsMigration>> = Object.freeze({
   0: migrateV0ToV1,
+  1: migrateV1ToV2,
 })
 
 /** Reads the `version` field off raw store data, treating anything odd as v0. */

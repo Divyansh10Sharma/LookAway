@@ -17,6 +17,8 @@ export interface MainWindowDeps {
   readonly settings: SettingsService
   /** True once the user has chosen to quit, so close means close. */
   readonly isQuitting: () => boolean
+  /** Called when closing hid the window instead of quitting. */
+  readonly onHiddenToTray?: () => void
 }
 
 export function createMainWindow(deps: MainWindowDeps): BrowserWindow {
@@ -52,6 +54,7 @@ export function createMainWindow(deps: MainWindowDeps): BrowserWindow {
     if (!deps.settings.get('minimizeToTrayOnClose')) return
     event.preventDefault()
     window.hide()
+    deps.onHiddenToTray?.()
   })
 
   const target = rendererTarget('index')

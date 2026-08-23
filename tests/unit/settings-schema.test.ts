@@ -123,10 +123,48 @@ describe('migrations', () => {
     expect(outcome.fromFuture).toBe(false)
   })
 
+  it('runs every step of the chain, not just the first', () => {
+    // A v0 store has to pass through v1 before it can reach v2.
+    expect(CURRENT_SETTINGS_VERSION).toBeGreaterThan(1)
+    const outcome = migrate({})
+    expect(outcome.data['version']).toBe(CURRENT_SETTINGS_VERSION)
+  })
+
   it('leaves a store from a newer build alone and flags it', () => {
     const outcome = migrate({ version: 99, theme: 'dark' })
     expect(outcome.fromFuture).toBe(true)
     expect(outcome.data['version']).toBe(99)
+  })
+
+  it('marks an existing v1 user as having seen the one-time hints', () => {
+    // Someone upgrading has been running the app for a while; explaining where
+    // it went when minimised would be noise, not help.
+    const outcome = migrate({ version: 1, theme: 'dark' })
+    expect(outcome.data['version']).toBe(2)
+    expect(outcome.data['hints']).toEqual({
+      trayBalloonShown: true,
+      overlayCoachMarkShown: true,
+    })
+  })
+
+  it('leaves hints a v1 store somehow already had', () => {
+    const outcome = migrate({ version: 1, hints: { trayBalloonShown: false } })
+    expect((outcome.data['hints'] as Record<string, unknown>)['trayBalloonShown']).toBe(false)
+  })
+
+  it('does not mark hints as seen for a fresh install', () => {
+    // A brand-new store never goes through the migration at all.
+    expect(DEFAULT_SETTINGS.hints).toEqual({
+      trayBalloonShown: false,
+      overlayCoachMarkShown: false,
+    })
+  })
+
+  it('carries a v0 store all the way to the current version', () => {
+    const outcome = migrate({ theme: 'dark' })
+    expect(outcome.fromVersion).toBe(0)
+    expect(outcome.data['version']).toBe(CURRENT_SETTINGS_VERSION)
+    expect(outcome.data['hints']).toBeDefined()
   })
 
   it('is a no-op for a store already at the current version', () => {

@@ -318,17 +318,26 @@ export class TimerService {
     if (active === this.fullscreenActive) return
     this.fullscreenActive = active
 
-    if (!this.settings().pauseOnFullscreen) return
-
-    if (active && COUNTING_PHASES.has(this.phase)) {
-      this.enterPause('AUTO_PAUSED', 'fullscreen')
-      this.log.info('Auto-paused: a fullscreen app is in the foreground')
+    // Releasing the guard is never gated on the setting. If it were, turning
+    // `pauseOnFullscreen` off while the guard was applied would strand the
+    // timer in AUTO_PAUSED with nothing left to release it.
+    if (!active) {
+      this.releaseFullscreenPause()
       return
     }
 
-    if (!active && this.phase === 'AUTO_PAUSED' && this.autoPauseReason === 'fullscreen') {
-      this.resume()
-    }
+    if (!this.settings().pauseOnFullscreen) return
+    if (!COUNTING_PHASES.has(this.phase)) return
+
+    this.enterPause('AUTO_PAUSED', 'fullscreen')
+    this.log.info('Auto-paused: a fullscreen app is in the foreground')
+  }
+
+  /** Resumes if, and only if, the current pause is the fullscreen guard's. */
+  private releaseFullscreenPause(): void {
+    if (this.phase !== 'AUTO_PAUSED') return
+    if (this.autoPauseReason !== 'fullscreen') return
+    this.resume()
   }
 
   /**
@@ -353,6 +362,12 @@ export class TimerService {
     if (this.phase === 'BREAK' && next.breakSeconds !== previous.breakSeconds) {
       this.beginBreak()
       return
+    }
+
+    // Switching the guard off should let the timer go immediately, rather than
+    // waiting for the watcher's next poll to notice.
+    if (previous.pauseOnFullscreen && !next.pauseOnFullscreen) {
+      this.releaseFullscreenPause()
     }
 
     // A change to the heads-up window can move the PRE_BREAK boundary either way.

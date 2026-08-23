@@ -13,7 +13,7 @@ import { LIMITS } from '../constants'
  * Bump this whenever the persisted shape changes, and add the matching entry to
  * {@link MIGRATIONS}. Version 0 means "written before versioning existed".
  */
-export const CURRENT_SETTINGS_VERSION = 1
+export const CURRENT_SETTINGS_VERSION = 2
 
 export const themeSchema = z.enum(['system', 'light', 'dark'])
 export const accentSchema = z.enum(['blue', 'violet', 'emerald', 'amber', 'rose'])
@@ -96,6 +96,15 @@ export const statsSettingsSchema = z.object({
   enabled: z.boolean(),
 })
 
+/**
+ * One-time hints. Each flag flips the first time its hint is shown and never
+ * flips back, so nothing the user has already been told is told to them twice.
+ */
+export const hintSettingsSchema = z.object({
+  trayBalloonShown: z.boolean(),
+  overlayCoachMarkShown: z.boolean(),
+})
+
 export const setupSettingsSchema = z.object({
   completed: z.boolean(),
   completedAt: z.string().nullable(),
@@ -116,6 +125,7 @@ export const settingsSchema = z.object({
   sound: soundSettingsSchema,
   shortcuts: shortcutSettingsSchema,
   stats: statsSettingsSchema,
+  hints: hintSettingsSchema,
   setup: setupSettingsSchema,
 })
 
@@ -126,6 +136,7 @@ export type GlassesSettings = Settings['glasses']
 export type SoundSettings = Settings['sound']
 export type ShortcutSettings = Settings['shortcuts']
 export type SetupSettings = Settings['setup']
+export type HintSettings = Settings['hints']
 export type Theme = z.infer<typeof themeSchema>
 export type Accent = z.infer<typeof accentSchema>
 export type OverlaySize = z.infer<typeof overlaySizeSchema>
@@ -181,6 +192,10 @@ export const DEFAULT_SETTINGS: Settings = Object.freeze({
   },
   stats: {
     enabled: true,
+  },
+  hints: {
+    trayBalloonShown: false,
+    overlayCoachMarkShown: false,
   },
   setup: {
     completed: false,

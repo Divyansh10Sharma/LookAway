@@ -19,6 +19,7 @@ import type {
   TimerPostponeResponse,
 } from '@shared/ipc/contract'
 import type { PlaySoundPayload } from '@shared/types/sound'
+import type { ShortcutStatus } from '@shared/types/shortcuts'
 import type { Settings } from '@shared/schema/settings'
 import type { AnySettingsValue, SettingsPath } from '@shared/schema/paths'
 import type { AppInfo } from '@shared/types/app'
@@ -65,6 +66,15 @@ const api = {
     reset: (): Promise<Settings> => ipcRenderer.invoke(INVOKE_CHANNELS.SettingsReset),
     onChanged: (listener: (payload: SettingsChangedPayload) => void): Unsubscribe =>
       subscribe(EVENT_CHANNELS.SettingsChanged, listener),
+  },
+  shortcuts: {
+    getStatus: (): Promise<readonly ShortcutStatus[]> =>
+      ipcRenderer.invoke(INVOKE_CHANNELS.ShortcutsGetStatus),
+    onChanged: (listener: (statuses: readonly ShortcutStatus[]) => void): Unsubscribe =>
+      subscribe<{ statuses: readonly ShortcutStatus[] }>(
+        EVENT_CHANNELS.ShortcutsChanged,
+        (payload) => listener(payload.statuses),
+      ),
   },
   app: {
     getInfo: (): Promise<AppInfo> => ipcRenderer.invoke(INVOKE_CHANNELS.AppGetInfo),

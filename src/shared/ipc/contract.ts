@@ -12,6 +12,7 @@ import type { AnySettingsValue, SettingsPath } from '../schema/paths'
 import type { AppInfo } from '../types/app'
 import type { BreakOutcome, PostponeMinutes, TimerSnapshot } from '../types/timer'
 import type { PlaySoundPayload } from '../types/sound'
+import type { ShortcutStatus } from '../types/shortcuts'
 import type { DisplayLayout } from '../types/window'
 import type { ResolvedPosition } from '../utils/geometry'
 import type { EventChannel, InvokeChannel, IpcChannel } from './channels'
@@ -60,6 +61,8 @@ export interface IpcInvokeMap {
   'settings:set': { request: SettingsSetRequest; response: Settings }
   'settings:reset': { request: void; response: Settings }
 
+  'shortcuts:getStatus': { request: void; response: readonly ShortcutStatus[] }
+
   'app:getInfo': { request: void; response: AppInfo }
   'app:openExternal': { request: { url: string }; response: void }
   'app:quit': { request: void; response: void }
@@ -86,6 +89,7 @@ export interface IpcEventMap {
   'break:ended': { payload: BreakEndedPayload }
   'sound:play': { payload: PlaySoundPayload }
   'settings:changed': { payload: SettingsChangedPayload }
+  'shortcuts:changed': { payload: { statuses: readonly ShortcutStatus[] } }
 }
 
 export type IpcRequest<C extends InvokeChannel> = IpcInvokeMap[C]['request']

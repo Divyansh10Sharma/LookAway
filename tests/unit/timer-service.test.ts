@@ -821,6 +821,32 @@ describe('fullscreen guard', () => {
     expect(autoPauses).toHaveLength(1)
   })
 
+  it('releases the guard when the setting is switched off while it is applied', () => {
+    // Otherwise turning the setting off would strand the timer in AUTO_PAUSED.
+    const harness = plainTimer({ pauseOnFullscreen: true })
+    harness.timer.start()
+    harness.clock.advance(5 * MINUTE_MS)
+    harness.timer.notifyFullscreen(true)
+    expect(harness.timer.getSnapshot().phase).toBe('AUTO_PAUSED')
+
+    harness.settings.pauseOnFullscreen = false
+    harness.timer.notifySettingsChanged()
+
+    expect(harness.timer.getSnapshot().phase).toBe('WORK')
+    expect(harness.timer.getSnapshot().remainingMs).toBe(15 * MINUTE_MS)
+  })
+
+  it('releases the guard when the app leaves fullscreen, setting or no setting', () => {
+    const harness = plainTimer({ pauseOnFullscreen: true })
+    harness.timer.start()
+    harness.timer.notifyFullscreen(true)
+
+    harness.settings.pauseOnFullscreen = false
+    harness.timer.notifyFullscreen(false)
+
+    expect(harness.timer.getSnapshot().phase).toBe('WORK')
+  })
+
   it('does not resume a pause it did not cause', () => {
     const { timer, clock } = plainTimer({ pauseOnFullscreen: true })
     timer.start()

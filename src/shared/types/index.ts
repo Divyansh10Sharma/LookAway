@@ -8,6 +8,7 @@ export type {
   SoundSettings,
   ShortcutSettings,
   SetupSettings,
+  HintSettings,
   Theme,
   Accent,
   OverlaySize,

@@ -86,6 +86,12 @@ export const ipc = {
     onChanged: onSettingsChanged,
   },
 
+  shortcuts: {
+    getStatus: () => bridge().shortcuts.getStatus(),
+    onChanged: (listener: Parameters<LookawayApi['shortcuts']['onChanged']>[0]) =>
+      bridge().shortcuts.onChanged(listener),
+  },
+
   app: {
     getInfo: () => bridge().app.getInfo(),
     openExternal: (url: string): Promise<void> => bridge().app.openExternal(url),

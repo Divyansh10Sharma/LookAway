@@ -21,6 +21,8 @@ export const INVOKE_CHANNELS = {
   SettingsSet: 'settings:set',
   SettingsReset: 'settings:reset',
 
+  ShortcutsGetStatus: 'shortcuts:getStatus',
+
   AppGetInfo: 'app:getInfo',
   AppOpenExternal: 'app:openExternal',
   AppQuit: 'app:quit',
@@ -39,6 +41,7 @@ export const EVENT_CHANNELS = {
   BreakEnded: 'break:ended',
   SoundPlay: 'sound:play',
   SettingsChanged: 'settings:changed',
+  ShortcutsChanged: 'shortcuts:changed',
 } as const
 
 export type InvokeChannel = (typeof INVOKE_CHANNELS)[keyof typeof INVOKE_CHANNELS]

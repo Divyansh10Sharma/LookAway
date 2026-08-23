@@ -18,6 +18,19 @@ const quitMock = vi.fn()
 const showMainMock = vi.fn()
 const showOverlayMenuMock = vi.fn()
 
+/** Stands in for ShortcutService; registration itself is unit-tested. */
+const shortcutsStub = {
+  getStatuses: vi.fn(() => [
+    { action: 'breakNow', accelerator: 'CmdOrCtrl+Shift+B', registered: true, problem: null },
+    {
+      action: 'toggleTimer',
+      accelerator: 'CmdOrCtrl+Shift+P',
+      registered: false,
+      problem: 'taken-by-another-app',
+    },
+  ]),
+}
+
 /** Stands in for OverlayService; the placement rules themselves are unit-tested. */
 const overlayStub = {
   setPosition: vi.fn((point: { x: number; y: number }, commit: boolean) => ({
@@ -86,6 +99,7 @@ const { registerSettingsHandlers } = await import('@main/ipc/handlers/settings')
 const { registerAppHandlers } = await import('@main/ipc/handlers/app')
 const { registerWindowHandlers } = await import('@main/ipc/handlers/window')
 const { registerTimerHandlers } = await import('@main/ipc/handlers/timer')
+const { registerShortcutHandlers } = await import('@main/ipc/handlers/shortcuts')
 const { TimerService } = await import('@main/services/TimerService')
 const { DEFAULT_SETTINGS: DEFAULTS } = await import('@shared/schema/settings')
 
@@ -149,6 +163,7 @@ beforeEach(() => {
 
   registerSettingsHandlers(registry, settings)
   registerTimerHandlers(registry, timer)
+  registerShortcutHandlers(registry, shortcutsStub as never)
   registerAppHandlers(registry, { isDev: true, quit: quitMock })
   registerWindowHandlers(registry, {
     windows: new WindowManager(silentLogger),
@@ -407,5 +422,22 @@ describe('overlay placement channels', () => {
   it('opens the context menu', async () => {
     await invoke(INVOKE_CHANNELS.WindowShowOverlayMenu)
     expect(showOverlayMenuMock).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('shortcut channels', () => {
+  it('reports which shortcuts registered and why the others did not', async () => {
+    const statuses = (await invoke(INVOKE_CHANNELS.ShortcutsGetStatus)) as Array<{
+      action: string
+      registered: boolean
+      problem: string | null
+    }>
+
+    expect(statuses).toHaveLength(2)
+    expect(statuses[0]).toMatchObject({ action: 'breakNow', registered: true, problem: null })
+    expect(statuses[1]).toMatchObject({
+      registered: false,
+      problem: 'taken-by-another-app',
+    })
   })
 })

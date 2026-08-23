@@ -17,14 +17,19 @@ import { TimerService } from '@main/services/TimerService'
 import { OverlayService } from '@main/services/OverlayService'
 import { SoundService } from '@main/services/SoundService'
 import { BreakService } from '@main/services/BreakService'
+import { TrayService } from '@main/services/TrayService'
+import { ShortcutService } from '@main/services/ShortcutService'
+import { IdleService } from '@main/services/IdleService'
+import { FullscreenWatcher } from '@main/services/FullscreenWatcher'
 import { WindowManager } from '@main/windows/WindowManager'
 import { createMainWindow } from '@main/windows/mainWindow'
-import { showOverlayMenu } from '@main/windows/overlayMenu'
+import { showOverlayMenu } from '@main/windows/appMenu'
 import { IpcRegistry } from '@main/ipc/registry'
 import { registerSettingsHandlers } from '@main/ipc/handlers/settings'
 import { registerAppHandlers } from '@main/ipc/handlers/app'
 import { registerTimerHandlers } from '@main/ipc/handlers/timer'
 import { registerWindowHandlers } from '@main/ipc/handlers/window'
+import { registerShortcutHandlers } from '@main/ipc/handlers/shortcuts'
 import { EVENT_CHANNELS } from '@shared/ipc/channels'
 import type { SettingsPath } from '@shared/schema/paths'
 import { createLogger, type Logger } from '@main/app/logging'
@@ -52,6 +57,10 @@ export class Application {
   private timer: TimerService | null = null
   private overlay: OverlayService | null = null
   private breaks: BreakService | null = null
+  private tray: TrayService | null = null
+  private shortcuts: ShortcutService | null = null
+  private idle: IdleService | null = null
+  private fullscreen: FullscreenWatcher | null = null
 
   constructor(private readonly deps: ApplicationDeps) {
     this.log = createLogger('app')
@@ -62,7 +71,12 @@ export class Application {
     const settings = this.settings
     if (!settings) return
     this.windows.ensure('main', () =>
-      createMainWindow({ settings, isQuitting: this.deps.isQuitting }),
+      createMainWindow({
+        settings,
+        isQuitting: this.deps.isQuitting,
+        // Explains where the app went, once, the first time it hides itself.
+        onHiddenToTray: () => this.tray?.showMinimizeHint(),
+      }),
     )
     this.windows.focus('main')
   }
@@ -81,11 +95,30 @@ export class Application {
       windows: this.windows,
     })
 
+    const menuDeps = {
+      settings,
+      timer,
+      showMain: () => this.showMain(),
+      quit: this.deps.quit,
+    }
+    const tray = new TrayService(menuDeps)
+    const shortcuts = new ShortcutService({ settings, timer })
+    const idle = new IdleService({ timer })
+    const fullscreen = new FullscreenWatcher({ settings, timer })
+
     this.settings = settings
     this.displays = displays
     this.timer = timer
     this.overlay = overlay
     this.breaks = breaks
+    this.tray = tray
+    this.shortcuts = shortcuts
+    this.idle = idle
+    this.fullscreen = fullscreen
+
+    shortcuts.onChange((statuses) =>
+      this.windows.broadcast(EVENT_CHANNELS.ShortcutsChanged, { statuses }),
+    )
 
     timer.on('state', (state) => this.windows.broadcast(EVENT_CHANNELS.TimerState, state))
 
@@ -93,13 +126,18 @@ export class Application {
       this.windows.broadcast(EVENT_CHANNELS.SettingsChanged, { settings: next, changedPaths })
       // Interval lengths and guard behaviour can change mid-cycle.
       if (touches(changedPaths, 'timer')) timer.notifySettingsChanged()
+      if (touches(changedPaths, 'shortcuts')) shortcuts.apply()
       this.applyOverlaySettings(changedPaths)
     })
 
-    this.registerHandlers(settings, displays, timer, overlay)
+    this.registerHandlers(settings, displays, timer, overlay, shortcuts)
 
     if (settings.get('startTimerOnLaunch')) timer.start()
     overlay.sync()
+    tray.start()
+    shortcuts.apply()
+    idle.start()
+    fullscreen.start()
     this.showMain()
 
     await Promise.resolve()
@@ -108,6 +146,10 @@ export class Application {
   /** Tears services down in the reverse of the order they were built. */
   stop(): void {
     this.registry.dispose()
+    this.fullscreen?.dispose()
+    this.idle?.dispose()
+    this.shortcuts?.dispose()
+    this.tray?.dispose()
     this.breaks?.dispose()
     this.overlay?.dispose()
     this.timer?.dispose()
@@ -124,8 +166,10 @@ export class Application {
     displays: DisplayService,
     timer: TimerService,
     overlay: OverlayService,
+    shortcuts: ShortcutService,
   ): void {
     registerSettingsHandlers(this.registry, settings)
+    registerShortcutHandlers(this.registry, shortcuts)
     registerAppHandlers(this.registry, { isDev: this.deps.isDev, quit: this.deps.quit })
     registerTimerHandlers(this.registry, timer)
     registerWindowHandlers(this.registry, {
