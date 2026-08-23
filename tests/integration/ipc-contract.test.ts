@@ -71,6 +71,9 @@ const { IpcRegistry } = await import('@main/ipc/registry')
 const { registerSettingsHandlers } = await import('@main/ipc/handlers/settings')
 const { registerAppHandlers } = await import('@main/ipc/handlers/app')
 const { registerWindowHandlers } = await import('@main/ipc/handlers/window')
+const { registerTimerHandlers } = await import('@main/ipc/handlers/timer')
+const { TimerService } = await import('@main/services/TimerService')
+const { DEFAULT_SETTINGS: DEFAULTS } = await import('@shared/schema/settings')
 
 type SettingsStoreShape = {
   get(key: string): unknown
@@ -103,6 +106,10 @@ const silentLogger = {
 
 let settings: InstanceType<typeof SettingsService>
 let registry: InstanceType<typeof IpcRegistry>
+let timer: InstanceType<typeof TimerService>
+
+/** A clock the tests control, so timer channels behave deterministically. */
+let clockMs = 1_800_000_000_000
 
 /** Invokes a channel the way the preload bridge would. */
 async function invoke(channel: string, request?: unknown): Promise<unknown> {
@@ -115,10 +122,19 @@ beforeEach(() => {
   handlers.clear()
   vi.clearAllMocks()
 
+  clockMs = 1_800_000_000_000
   settings = new SettingsService(new MemoryStore(), silentLogger)
   registry = new IpcRegistry(silentLogger)
+  timer = new TimerService({
+    getSettings: () => DEFAULTS.timer,
+    now: () => clockMs,
+    setInterval: () => 0 as unknown as ReturnType<typeof setInterval>,
+    clearInterval: () => undefined,
+    logger: silentLogger,
+  })
 
   registerSettingsHandlers(registry, settings)
+  registerTimerHandlers(registry, timer)
   registerAppHandlers(registry, { isDev: true, quit: quitMock })
   registerWindowHandlers(registry, {
     windows: new WindowManager(silentLogger),
@@ -276,5 +292,53 @@ describe('window channels', () => {
 
     const again = (await invoke(INVOKE_CHANNELS.WindowGetDisplayInfo)) as { layoutHash: string }
     expect(again.layoutHash).toBe(layout.layoutHash)
+  })
+})
+
+describe('timer channels', () => {
+  it('reports the initial idle state', async () => {
+    const state = (await invoke(INVOKE_CHANNELS.TimerGetState)) as { phase: string }
+    expect(state.phase).toBe('IDLE')
+  })
+
+  it('starts, pauses and resumes', async () => {
+    expect(((await invoke(INVOKE_CHANNELS.TimerStart)) as { phase: string }).phase).toBe('WORK')
+    expect(((await invoke(INVOKE_CHANNELS.TimerPause)) as { phase: string }).phase).toBe('PAUSED')
+    expect(((await invoke(INVOKE_CHANNELS.TimerResume)) as { phase: string }).phase).toBe('WORK')
+  })
+
+  it('takes a break now and skips it', async () => {
+    expect(((await invoke(INVOKE_CHANNELS.TimerBreakNow)) as { phase: string }).phase).toBe('BREAK')
+    expect(((await invoke(INVOKE_CHANNELS.TimerSkipBreak)) as { phase: string }).phase).toBe('WORK')
+  })
+
+  it('postpones a break and reports acceptance', async () => {
+    await invoke(INVOKE_CHANNELS.TimerBreakNow)
+    const result = (await invoke(INVOKE_CHANNELS.TimerPostpone, { minutes: 5 })) as {
+      accepted: boolean
+      state: { phase: string; remainingMs: number }
+    }
+    expect(result.accepted).toBe(true)
+    expect(result.state.phase).toBe('WORK')
+    expect(result.state.remainingMs).toBe(5 * 60_000)
+  })
+
+  it('reports a refused postpone rather than failing', async () => {
+    // Postponing during work is not allowed; the channel must answer, not throw.
+    await invoke(INVOKE_CHANNELS.TimerStart)
+    const result = (await invoke(INVOKE_CHANNELS.TimerPostpone, { minutes: 2 })) as {
+      accepted: boolean
+    }
+    expect(result.accepted).toBe(false)
+  })
+
+  it.each([
+    ['an unlisted duration', { minutes: 7 }],
+    ['a negative duration', { minutes: -5 }],
+    ['a string', { minutes: '5' }],
+    ['a missing field', {}],
+    ['no payload', undefined],
+  ])('rejects %s for postpone', async (_label, request) => {
+    await expect(invoke(INVOKE_CHANNELS.TimerPostpone, request)).rejects.toThrow()
   })
 })

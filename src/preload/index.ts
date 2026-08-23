@@ -13,10 +13,11 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import { EVENT_CHANNELS, INVOKE_CHANNELS } from '@shared/ipc/channels'
 import { BRIDGE_KEY, type LookawayApi, type Unsubscribe } from '@shared/ipc/api'
-import type { SettingsChangedPayload } from '@shared/ipc/contract'
+import type { SettingsChangedPayload, TimerPostponeResponse } from '@shared/ipc/contract'
 import type { Settings } from '@shared/schema/settings'
 import type { AnySettingsValue, SettingsPath } from '@shared/schema/paths'
 import type { AppInfo } from '@shared/types/app'
+import type { PostponeMinutes, TimerSnapshot } from '@shared/types/timer'
 import type { DisplayLayout } from '@shared/types/window'
 
 /**
@@ -30,6 +31,19 @@ function subscribe<Payload>(channel: string, listener: (payload: Payload) => voi
 }
 
 const api = {
+  timer: {
+    getState: (): Promise<TimerSnapshot> => ipcRenderer.invoke(INVOKE_CHANNELS.TimerGetState),
+    start: (): Promise<TimerSnapshot> => ipcRenderer.invoke(INVOKE_CHANNELS.TimerStart),
+    pause: (): Promise<TimerSnapshot> => ipcRenderer.invoke(INVOKE_CHANNELS.TimerPause),
+    resume: (): Promise<TimerSnapshot> => ipcRenderer.invoke(INVOKE_CHANNELS.TimerResume),
+    togglePause: (): Promise<TimerSnapshot> => ipcRenderer.invoke(INVOKE_CHANNELS.TimerTogglePause),
+    breakNow: (): Promise<TimerSnapshot> => ipcRenderer.invoke(INVOKE_CHANNELS.TimerBreakNow),
+    skipBreak: (): Promise<TimerSnapshot> => ipcRenderer.invoke(INVOKE_CHANNELS.TimerSkipBreak),
+    postpone: (minutes: PostponeMinutes): Promise<TimerPostponeResponse> =>
+      ipcRenderer.invoke(INVOKE_CHANNELS.TimerPostpone, { minutes }),
+    onState: (listener: (state: TimerSnapshot) => void): Unsubscribe =>
+      subscribe(EVENT_CHANNELS.TimerState, listener),
+  },
   settings: {
     getAll: (): Promise<Settings> => ipcRenderer.invoke(INVOKE_CHANNELS.SettingsGetAll),
     get: (path: SettingsPath): Promise<AnySettingsValue> =>

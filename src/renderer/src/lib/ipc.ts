@@ -9,6 +9,7 @@
 import { BRIDGE_KEY, type LookawayApi } from '@shared/ipc/api'
 import type { SettingsPath, SettingsValue } from '@shared/schema/paths'
 import type { Settings } from '@shared/schema/settings'
+import type { PostponeMinutes } from '@shared/types/timer'
 
 declare global {
   interface Window {
@@ -41,6 +42,19 @@ function onSettingsChanged(
 }
 
 export const ipc = {
+  timer: {
+    getState: () => bridge().timer.getState(),
+    start: () => bridge().timer.start(),
+    pause: () => bridge().timer.pause(),
+    resume: () => bridge().timer.resume(),
+    togglePause: () => bridge().timer.togglePause(),
+    breakNow: () => bridge().timer.breakNow(),
+    skipBreak: () => bridge().timer.skipBreak(),
+    postpone: (minutes: PostponeMinutes) => bridge().timer.postpone(minutes),
+    onState: (listener: Parameters<LookawayApi['timer']['onState']>[0]) =>
+      bridge().timer.onState(listener),
+  },
+
   settings: {
     getAll: (): Promise<Settings> => bridge().settings.getAll(),
 

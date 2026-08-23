@@ -7,6 +7,15 @@
  */
 
 export const INVOKE_CHANNELS = {
+  TimerGetState: 'timer:getState',
+  TimerStart: 'timer:start',
+  TimerPause: 'timer:pause',
+  TimerResume: 'timer:resume',
+  TimerTogglePause: 'timer:togglePause',
+  TimerBreakNow: 'timer:breakNow',
+  TimerSkipBreak: 'timer:skipBreak',
+  TimerPostpone: 'timer:postpone',
+
   SettingsGetAll: 'settings:getAll',
   SettingsGet: 'settings:get',
   SettingsSet: 'settings:set',
@@ -22,6 +31,7 @@ export const INVOKE_CHANNELS = {
 } as const
 
 export const EVENT_CHANNELS = {
+  TimerState: 'timer:state',
   SettingsChanged: 'settings:changed',
 } as const
 

@@ -495,3 +495,4 @@ Work without stopping to ask for approval. Specifically:
 Build in the phase order above. After each phase, run the test suite and briefly state what was completed and what's next. Prefer boring, obvious code over cleverness. Name things precisely. Handle every error path. When you find yourself writing the same shape three times, extract it. When a spec detail here conflicts with something you discover while building (an Electron API behaves differently than expected, say), do what actually works, and record it in `DECISIONS.md`.
 
 Start with Phase 1 now.
+ 

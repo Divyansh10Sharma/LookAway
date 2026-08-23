@@ -15,11 +15,13 @@ import { initLogging, createLogger } from '@main/app/logging'
 import { Lifecycle } from '@main/app/lifecycle'
 import { SettingsService } from '@main/services/SettingsService'
 import { DisplayService } from '@main/services/DisplayService'
+import { TimerService } from '@main/services/TimerService'
 import { WindowManager } from '@main/windows/WindowManager'
 import { createMainWindow } from '@main/windows/mainWindow'
 import { IpcRegistry } from '@main/ipc/registry'
 import { registerSettingsHandlers } from '@main/ipc/handlers/settings'
 import { registerAppHandlers } from '@main/ipc/handlers/app'
+import { registerTimerHandlers } from '@main/ipc/handlers/timer'
 import { registerWindowHandlers } from '@main/ipc/handlers/window'
 import { EVENT_CHANNELS } from '@shared/ipc/channels'
 
@@ -33,6 +35,7 @@ const registry = new IpcRegistry()
 
 let settings: SettingsService | null = null
 let displays: DisplayService | null = null
+let timer: TimerService | null = null
 
 function showMain(): void {
   if (!settings) return
@@ -42,24 +45,37 @@ function showMain(): void {
 }
 
 async function start(): Promise<void> {
-  settings = new SettingsService()
+  const settingsService = new SettingsService()
+  settings = settingsService
   displays = new DisplayService()
 
-  // Renderers keep a mirror of settings; this is the only thing that updates it.
-  settings.onChange(({ settings: next, changedPaths }) => {
+  const timerService = new TimerService({ getSettings: () => settingsService.get('timer') })
+  timer = timerService
+
+  timerService.on('state', (state) => windows.broadcast(EVENT_CHANNELS.TimerState, state))
+
+  settingsService.onChange(({ settings: next, changedPaths }) => {
     windows.broadcast(EVENT_CHANNELS.SettingsChanged, { settings: next, changedPaths })
+    // Interval lengths and guard behaviour can change mid-cycle.
+    if (changedPaths.some((path) => path === 'timer' || path.startsWith('timer.'))) {
+      timerService.notifySettingsChanged()
+    }
   })
 
-  registerSettingsHandlers(registry, settings)
+  registerSettingsHandlers(registry, settingsService)
   registerAppHandlers(registry, { isDev, quit: () => lifecycle.quit() })
+  registerTimerHandlers(registry, timerService)
   registerWindowHandlers(registry, { windows, displays, showMain })
   registry.assertComplete()
+
+  if (settingsService.get('startTimerOnLaunch')) timerService.start()
 
   showMain()
 }
 
 function stop(): void {
   registry.dispose()
+  timer?.dispose()
   displays?.dispose()
   settings?.dispose()
   windows.dispose()

@@ -142,3 +142,73 @@ Constructing `DisplayService` at module scope crashed the app on launch: Electro
 module throws if it is touched before the `ready` event. `src/main/index.ts` therefore builds the
 window manager and the IPC registry at module scope (both are inert until used) and everything
 else inside `start()`, which runs after `app.whenReady()`.
+
+## Phase 3 — Timer core
+
+### D18. The machine stores a deadline, never a tick count
+
+`TimerService` keeps an absolute `phaseEndsAt` and derives remaining time from the clock on every
+read. A tick that arrives late — the event loop was blocked, the machine was busy — costs no
+accuracy, where a counter of elapsed ticks would drift by exactly the amount it was late. There is
+a test for this: jump the clock eight seconds with no tick firing, let one tick land, and the
+remaining time is still correct to the millisecond.
+
+Remaining time is clamped to `[0, totalMs]` on read, because an NTP correction mid-interval can
+otherwise push a deadline outside its own phase.
+
+### D19. Time is injected, not mocked
+
+The constructor takes `now`, `setInterval` and `clearInterval`. Tests supply a `FakeClock` that
+can either _advance_ time with intervals firing (the machine running normally) or _jump_ time with
+no interval firing at all (the machine asleep). Global timer mocking cannot express that
+difference, and that difference is precisely what the sleep/wake requirements are about.
+
+### D20. `setPhase` is the only place the phase changes, and it emits the event
+
+The first implementation emitted `phaseChange` from `transitionTo`. Two paths change phase without
+setting a new deadline — pausing, and crossing the PRE_BREAK boundary — so both changed the phase
+silently, and nothing downstream would ever have learned about a pause. Emission moved into
+`setPhase`, which every path already goes through. Caught by the transition-sequence test, not by
+inspection.
+
+### D21. PRE_BREAK shares the work deadline
+
+The heads-up window is not a phase with its own countdown; it is the last N seconds of the work
+interval. `remainingMs` and `totalMs` in PRE_BREAK are still the work interval's, so the overlay's
+progress ring sweeps continuously through the boundary instead of snapping to a new scale.
+
+### D22. Changing an interval's length restarts that interval
+
+Scaling the remaining time proportionally means dragging the work slider from 30 down to 20 while
+25 minutes in fires a break the instant you let go. Restarting is what every eye-care app the
+author has used does, and it is what people expect from a slider. Only the interval you are
+currently in is affected, and only when its own length changed.
+
+### D23. "Skip break" during work arms a flag rather than doing nothing
+
+The tray and overlay menus both offer "Skip next break" while work is running. Calling
+`skipBreak()` during WORK sets `skipNextBreak`, so when the break falls due it is logged as skipped
+and work restarts without the break screen ever appearing. During PRE_BREAK or BREAK the same call
+ends the break immediately. One method, two sensible readings of the same verb.
+
+### D24. Screen time lives in its own accumulator
+
+`ElapsedAccumulator` tracks elapsed wall-clock time across start/stop episodes and drains on read,
+so `StatsService` can poll it on its own schedule without double-counting. Pulling it out of the
+state machine removed a second concern from `setPhase` and made both halves testable on their own.
+
+### D25. `TimerService` is 335 lines, and stays one file
+
+Over the ~300-line guidance in SPEC.md §2. The alternative is splitting the system inputs — idle,
+sleep, fullscreen — away from the transitions they trigger, which would leave no single place
+where the machine's behaviour can be read off and checked against the spec. For a finite state
+machine whose transitions must be exhaustive and reviewable, one file is the more maintainable
+choice. The two genuinely separable pieces (the typed emitter and the screen-time accumulator) are
+already extracted.
+
+### D26. The timer's IPC channels land with the timer, not with the overlay
+
+Phase 3 is specified as the state machine "before any timer UI exists", and there is none: no
+window renders a countdown yet. But wiring `timer:*` now means the machine is exercised by the
+running app from the moment it exists — a real 1-minute cycle was verified end to end in the log
+before this phase was committed — and Phase 4 can be purely about the overlay window.

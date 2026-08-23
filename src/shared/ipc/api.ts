@@ -11,10 +11,23 @@ import type { Settings } from '../schema/settings'
 import type { AnySettingsValue, SettingsPath } from '../schema/paths'
 import type { AppInfo } from '../types/app'
 import type { DisplayLayout } from '../types/window'
-import type { SettingsChangedPayload } from './contract'
+import type { SettingsChangedPayload, TimerPostponeResponse } from './contract'
+import type { PostponeMinutes, TimerSnapshot } from '../types/timer'
 
 /** Call to stop listening. Every `on*` method returns one. */
 export type Unsubscribe = () => void
+
+export interface TimerApi {
+  getState(): Promise<TimerSnapshot>
+  start(): Promise<TimerSnapshot>
+  pause(): Promise<TimerSnapshot>
+  resume(): Promise<TimerSnapshot>
+  togglePause(): Promise<TimerSnapshot>
+  breakNow(): Promise<TimerSnapshot>
+  skipBreak(): Promise<TimerSnapshot>
+  postpone(minutes: PostponeMinutes): Promise<TimerPostponeResponse>
+  onState(listener: (state: TimerSnapshot) => void): Unsubscribe
+}
 
 export interface SettingsApi {
   getAll(): Promise<Settings>
@@ -37,6 +50,7 @@ export interface WindowApi {
 }
 
 export interface LookawayApi {
+  readonly timer: TimerApi
   readonly settings: SettingsApi
   readonly app: AppApi
   readonly window: WindowApi

@@ -10,6 +10,7 @@
 import type { Settings } from '../schema/settings'
 import type { AnySettingsValue, SettingsPath } from '../schema/paths'
 import type { AppInfo } from '../types/app'
+import type { PostponeMinutes, TimerSnapshot } from '../types/timer'
 import type { DisplayLayout } from '../types/window'
 import type { EventChannel, InvokeChannel, IpcChannel } from './channels'
 
@@ -24,7 +25,26 @@ export interface SettingsChangedPayload {
   readonly changedPaths: readonly SettingsPath[]
 }
 
+export interface TimerPostponeRequest {
+  readonly minutes: PostponeMinutes
+}
+
+export interface TimerPostponeResponse {
+  /** False when the consecutive-postpone cap has been reached. */
+  readonly accepted: boolean
+  readonly state: TimerSnapshot
+}
+
 export interface IpcInvokeMap {
+  'timer:getState': { request: void; response: TimerSnapshot }
+  'timer:start': { request: void; response: TimerSnapshot }
+  'timer:pause': { request: void; response: TimerSnapshot }
+  'timer:resume': { request: void; response: TimerSnapshot }
+  'timer:togglePause': { request: void; response: TimerSnapshot }
+  'timer:breakNow': { request: void; response: TimerSnapshot }
+  'timer:skipBreak': { request: void; response: TimerSnapshot }
+  'timer:postpone': { request: TimerPostponeRequest; response: TimerPostponeResponse }
+
   'settings:getAll': { request: void; response: Settings }
   'settings:get': { request: { path: SettingsPath }; response: AnySettingsValue }
   'settings:set': { request: SettingsSetRequest; response: Settings }
@@ -40,6 +60,7 @@ export interface IpcInvokeMap {
 }
 
 export interface IpcEventMap {
+  'timer:state': { payload: TimerSnapshot }
   'settings:changed': { payload: SettingsChangedPayload }
 }
 
