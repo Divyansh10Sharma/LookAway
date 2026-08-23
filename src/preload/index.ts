@@ -20,6 +20,7 @@ import type {
 } from '@shared/ipc/contract'
 import type { PlaySoundPayload } from '@shared/types/sound'
 import type { ShortcutStatus } from '@shared/types/shortcuts'
+import type { SetupState } from '@shared/types/setup'
 import type { DailyStats, StatsExport, StatsSummary } from '@shared/types/stats'
 import type {
   CalibrationOutcome,
@@ -131,6 +132,12 @@ const api = {
         EVENT_CHANNELS.ShortcutsChanged,
         (payload) => listener(payload.statuses),
       ),
+  },
+  setup: {
+    getState: (): Promise<SetupState> => ipcRenderer.invoke(INVOKE_CHANNELS.SetupGetState),
+    complete: (): Promise<void> => ipcRenderer.invoke(INVOKE_CHANNELS.SetupComplete),
+    skip: (): Promise<void> => ipcRenderer.invoke(INVOKE_CHANNELS.SetupSkip),
+    rerun: (): Promise<void> => ipcRenderer.invoke(INVOKE_CHANNELS.SetupRerun),
   },
   app: {
     getInfo: (): Promise<AppInfo> => ipcRenderer.invoke(INVOKE_CHANNELS.AppGetInfo),

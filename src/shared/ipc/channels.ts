@@ -41,6 +41,11 @@ export const INVOKE_CHANNELS = {
 
   ShortcutsGetStatus: 'shortcuts:getStatus',
 
+  SetupGetState: 'setup:getState',
+  SetupComplete: 'setup:complete',
+  SetupSkip: 'setup:skip',
+  SetupRerun: 'setup:rerun',
+
   AppGetInfo: 'app:getInfo',
   AppOpenExternal: 'app:openExternal',
   AppQuit: 'app:quit',

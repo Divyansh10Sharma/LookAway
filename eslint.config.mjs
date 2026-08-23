@@ -65,6 +65,16 @@ export default tseslint.config(
     languageOptions: { globals: { ...globals.browser } },
   },
   {
+    /**
+     * Declaration files sometimes have to use `import()` type annotations.
+     * An ambient `declare module` is only valid in a file that is not itself a
+     * module, and a top-level `import` would make it one — see
+     * `src/shared/types/setup-module.d.ts`.
+     */
+    files: ['**/*.d.ts'],
+    rules: { '@typescript-eslint/consistent-type-imports': 'off' },
+  },
+  {
     files: ['tests/**/*.ts'],
     languageOptions: { globals: { ...globals.node } },
   },

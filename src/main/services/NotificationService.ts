@@ -13,9 +13,10 @@ import { Notification } from 'electron'
 import { APP_NAME } from '@shared/constants'
 import { EVENT_CHANNELS } from '@shared/ipc/channels'
 import type { ToastPayload } from '@shared/types/camera'
+import type { Bounds } from '@shared/types/window'
 import type { DisplayService } from '@main/services/DisplayService'
 import type { WindowManager } from '@main/windows/WindowManager'
-import { createToastWindow } from '@main/windows/toastWindow'
+import { createToastWindow, TOAST_HEIGHT, TOAST_WIDTH } from '@main/windows/toastWindow'
 import { createLogger, type Logger } from '@main/app/logging'
 
 const TITLE = 'Put your glasses on'
@@ -48,6 +49,7 @@ export class NotificationService {
     snoozeMinutes: number
   }): void {
     const payload: ToastPayload = {
+      variant: 'reminder',
       title: options.notifyWhen === 'absent' ? TITLE : TITLE_PRESENT,
       body: options.notifyWhen === 'absent' ? BODY : BODY_PRESENT,
       durationMs: options.durationMs,
@@ -79,6 +81,59 @@ export class NotificationService {
 
   dismiss(): void {
     this.deps.windows.close('toast')
+  }
+
+  /**
+   * The one-time "drag me anywhere" hint, shown beside the overlay the first
+   * time it appears (SPEC.md §8).
+   *
+   * It reuses the toast window because it wants exactly the same behaviour —
+   * slide in, count itself down, pause on hover, never steal focus — and
+   * differs only in where it sits and what it says.
+   */
+  showCoachMark(overlayBounds: Bounds, durationMs: number): void {
+    const payload: ToastPayload = {
+      variant: 'coach',
+      title: 'Drag me anywhere',
+      // Kept short: the toast is 340px wide and truncates past about 34 characters.
+      body: 'Double-click to jump corners',
+      durationMs,
+      snoozeMinutes: 0,
+    }
+
+    const display = this.deps.displays.displayAt({
+      x: overlayBounds.x + overlayBounds.width / 2,
+      y: overlayBounds.y + overlayBounds.height / 2,
+    })
+
+    // Just above the widget, right-aligned with it, and nudged back on-screen
+    // if the widget is parked near an edge.
+    const gap = 12
+    const preferredY = overlayBounds.y - TOAST_HEIGHT - gap
+    const below = preferredY < display.workArea.y
+    const position = {
+      x: Math.min(
+        Math.max(overlayBounds.x + overlayBounds.width - TOAST_WIDTH, display.workArea.x + gap),
+        display.workArea.x + display.workArea.width - TOAST_WIDTH - gap,
+      ),
+      y: below ? overlayBounds.y + overlayBounds.height + gap : preferredY,
+    }
+
+    try {
+      const window = this.deps.windows.ensure('coach', () => createToastWindow(display, position))
+      const send = (): void => {
+        if (!window.isDestroyed()) window.webContents.send(EVENT_CHANNELS.ToastShow, payload)
+      }
+      if (window.webContents.isLoading()) window.webContents.once('did-finish-load', send)
+      else send()
+    } catch (error) {
+      // A hint that cannot be shown is not worth reporting to anyone.
+      this.log.warn('Could not show the overlay coach-mark.', error)
+    }
+  }
+
+  dismissCoachMark(): void {
+    this.deps.windows.close('coach')
   }
 
   private showNative(payload: ToastPayload): void {

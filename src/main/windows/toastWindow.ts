@@ -31,8 +31,12 @@ export function toastPosition(display: DisplayInfo): { x: number; y: number } {
   }
 }
 
-export function createToastWindow(display: DisplayInfo): BrowserWindow {
-  const { x, y } = toastPosition(display)
+export function createToastWindow(
+  display: DisplayInfo,
+  /** Overrides the top-right placement — used by the overlay coach-mark. */
+  position?: { x: number; y: number },
+): BrowserWindow {
+  const { x, y } = position ?? toastPosition(display)
 
   const window = new BrowserWindow({
     x,

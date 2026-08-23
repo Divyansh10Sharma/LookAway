@@ -15,6 +15,7 @@ import type { ResolvedPosition } from '../utils/geometry'
 import type { BreakEndedPayload, SettingsChangedPayload, TimerPostponeResponse } from './contract'
 import type { PlaySoundPayload } from '../types/sound'
 import type { ShortcutStatus } from '../types/shortcuts'
+import type { SetupState } from '../types/setup'
 import type { DailyStats, StatsExport, StatsSummary } from '../types/stats'
 import type {
   CalibrationOutcome,
@@ -92,6 +93,14 @@ export interface ShortcutsApi {
   onChanged(listener: (statuses: readonly ShortcutStatus[]) => void): Unsubscribe
 }
 
+export interface SetupApi {
+  getState(): Promise<SetupState>
+  complete(): Promise<void>
+  skip(): Promise<void>
+  /** Clears the completed flag and restarts, so setup runs again on launch. */
+  rerun(): Promise<void>
+}
+
 export interface AppApi {
   getInfo(): Promise<AppInfo>
   openExternal(url: string): Promise<void>
@@ -117,6 +126,7 @@ export interface LookawayApi {
   readonly toast: ToastApi
   readonly stats: StatsApi
   readonly shortcuts: ShortcutsApi
+  readonly setup: SetupApi
   readonly app: AppApi
   readonly window: WindowApi
 }

@@ -24,6 +24,7 @@
     "paths": {
       "@shared/*": ["src/shared/*"],
       "@main/*": ["src/main/*"],
+      "@setup/*": ["src/main/setup/*"],
       "@vision/*": ["src/vision/*"]
     }
   },

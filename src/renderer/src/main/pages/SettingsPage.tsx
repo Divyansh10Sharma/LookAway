@@ -11,7 +11,7 @@
  * not move the control.
  */
 
-import { AlertTriangle, RotateCcw } from 'lucide-react'
+import { AlertTriangle, RotateCcw, Wand2 } from 'lucide-react'
 import { LIMITS } from '@shared/constants'
 import type { Accent, Settings, Theme } from '@shared/schema/settings'
 import type { OnWakeBehavior, OverlaySize } from '@shared/schema/settings'
@@ -63,6 +63,7 @@ const FULLSCREEN_SUPPORTED = navigator.userAgent.includes('Mac')
 
 export function SettingsPage({ settings, writer }: SettingsPageProps): React.JSX.Element {
   const [confirmingReset, setConfirmingReset] = useState(false)
+  const [confirmingRerun, setConfirmingRerun] = useState(false)
   const { write } = writer
 
   return (
@@ -548,7 +549,29 @@ export function SettingsPage({ settings, writer }: SettingsPageProps): React.JSX
             />
           }
         />
+
+        <SettingRow
+          label="Run setup again"
+          description="Walk through the first-run questions once more. LookAway will restart."
+          control={
+            <Button icon={<Wand2 className="h-4 w-4" />} onClick={() => setConfirmingRerun(true)}>
+              Run setup
+            </Button>
+          }
+        />
       </Card>
+
+      <Modal
+        open={confirmingRerun}
+        title="Restart and run setup?"
+        description="LookAway will close and reopen with the first-run questions. Your settings are kept — the wizard starts from where they are now."
+        confirmLabel="Restart and run setup"
+        onCancel={() => setConfirmingRerun(false)}
+        onConfirm={() => {
+          setConfirmingRerun(false)
+          void ipc.setup.rerun()
+        }}
+      />
 
       <Modal
         open={confirmingReset}

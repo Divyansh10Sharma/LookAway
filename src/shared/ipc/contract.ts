@@ -13,6 +13,7 @@ import type { AppInfo } from '../types/app'
 import type { BreakOutcome, PostponeMinutes, TimerSnapshot } from '../types/timer'
 import type { PlaySoundPayload } from '../types/sound'
 import type { ShortcutStatus } from '../types/shortcuts'
+import type { SetupState } from '../types/setup'
 import type { DailyStats, StatsExport, StatsSummary } from '../types/stats'
 import type {
   CalibrationOutcome,
@@ -91,6 +92,11 @@ export interface IpcInvokeMap {
   'stats:clear': { request: void; response: void }
 
   'shortcuts:getStatus': { request: void; response: readonly ShortcutStatus[] }
+
+  'setup:getState': { request: void; response: SetupState }
+  'setup:complete': { request: void; response: void }
+  'setup:skip': { request: void; response: void }
+  'setup:rerun': { request: void; response: void }
 
   'app:getInfo': { request: void; response: AppInfo }
   'app:openExternal': { request: { url: string }; response: void }

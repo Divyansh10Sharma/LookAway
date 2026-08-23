@@ -616,3 +616,82 @@ reason to appear — the main process saw only a timeout. `WindowManager` now fo
 renderer's warnings and errors into the main log, tagged with the window they came from, with
 everything quieter included only in development. Diagnosing the WASM loading above would have been
 guesswork without it.
+
+## Phase 9 — The detachable setup module
+
+### D70. Three things live outside the removable unit, and each earns its place
+
+`src/main/setup/` holds exactly one file, as SPEC.md §9 requires. Three pieces that the setup flow
+needs are deliberately _not_ in it, because deleting it must not break them:
+
+- **`maybeRunSetup` in `lifecycle.ts`** — the single call site, and the only place in the main
+  process that knows a setup flow can exist at all.
+- **`src/shared/types/setup.ts`** — `lifecycle.ts` has to describe the shape of something that may
+  not be there. `SetupDeps` is expressed purely as functions, so the module depends on
+  capabilities rather than on any service.
+- **`src/main/ipc/handlers/setup.ts`** — `IpcRegistry.assertComplete()` refuses to start an app
+  with a declared channel and no handler. This is not a workaround for that check: marking setup
+  done is a settings write, and settings outlive the wizard that writes them.
+
+### D71. An unresolved _dynamic_ import is a Rollup error, not a warning
+
+The spec suggests configuring the build so a missing module is a warning. It is not: `onwarn`
+never sees it, and the build fails with "Could not resolve". The detachability test caught this
+immediately, which is the entire reason for writing it as a real build rather than a static check.
+
+The fix is the other half of the spec's sentence — mark the path external. It is marked external
+only when the file is _absent_, so a present module is still bundled normally. The build config
+consults the filesystem for exactly two things, and both are this same case.
+
+### D72. TypeScript needs an ambient fallback, which forces a path alias
+
+`tsc --noEmit` has to keep succeeding with the module deleted, and a relative import of a missing
+file is an error nothing suppresses — not `skipLibCheck`, not `onwarn`, not a comment. Ambient
+`declare module` only applies to non-relative specifiers, so the call site imports through a
+`@setup/*` alias and `src/shared/types/setup-module.d.ts` declares the fallback.
+
+When the real file exists, path resolution finds it and the declaration is ignored — so the module
+is still fully type-checked against `SetupModule` and `SetupDeps`, and a mismatch is still a
+compile error. The declaration uses inline `import()` types because a top-level `import` would
+make the file a module, and `declare module` inside a module means augmentation, which requires
+the target to exist.
+
+### D73. "Run setup again" restarts rather than reopening the window
+
+Settings clears `setup.completed` and relaunches, so the wizard is only ever reached through
+`maybeRunSetup`. A second path to open it would be a second thing to get wrong when the module has
+been deleted — and this way the re-run exercises exactly the code path the detachability test
+covers.
+
+### D74. Skipping is an answer, not a deferral
+
+Closing the wizard, pressing Escape, and clicking "Skip setup" all mark setup complete. Someone
+who dismissed it does not want it again at every launch; Settings → "Run setup again" is the way
+back. The window's close button therefore means the same as skipping, which is also why
+`setupModule.run()` reads `setup.completed` back rather than trusting how the window closed.
+
+### D75. The coach-mark reuses the toast window
+
+SPEC.md §8 asks for a one-time "Drag me anywhere" hint beside the overlay. It wants exactly what
+the toast already does — slide in, count itself down on a thin line, pause on hover, never take
+focus — and differs only in where it sits and what it says. So `ToastPayload` gained a `variant`
+and `createToastWindow` an optional position, rather than a fourth near-identical window surface
+being written.
+
+It cannot live _inside_ the overlay window: that window is sized exactly to its content, because a
+transparent window is hit-testable across its whole rectangle and any padding would swallow clicks
+meant for what is behind it.
+
+The flag flips when the hint is _shown_, not when it is dismissed — a user who never notices it
+should still not be shown it again next launch.
+
+### D76. Verifying the wizard took three attempts, and none of them were app bugs
+
+Worth recording because the failure mode is easy to repeat: a window search matching titles by
+substring found an unrelated window; a stale window handle from a killed instance reported
+`-32000,-32000`, the signature of a minimised window; and a capture eight pixels off the window
+origin returned a uniform dark rectangle that looked exactly like a blank render.
+
+The app was correct each time. What settled it was a log line from inside Electron reporting the
+window's own bounds and visibility — `setupWindow.ts` still logs it. When verifying a GUI from
+outside, the application's own account of itself beats a screenshot.

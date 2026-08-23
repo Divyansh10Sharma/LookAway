@@ -26,6 +26,8 @@ import { GlassesService } from '@main/services/GlassesService'
 import { NotificationService } from '@main/services/NotificationService'
 import { ModelLoader } from '@main/services/ModelLoader'
 import { createCameraWindow } from '@main/windows/cameraWindow'
+import { createSetupWindow } from '@main/windows/setupWindow'
+import { maybeRunSetup } from '@main/app/lifecycle'
 import { setAutoLaunch } from '@main/app/autoLaunch'
 import { WindowManager } from '@main/windows/WindowManager'
 import { createMainWindow } from '@main/windows/mainWindow'
@@ -38,6 +40,7 @@ import { registerWindowHandlers } from '@main/ipc/handlers/window'
 import { registerShortcutHandlers } from '@main/ipc/handlers/shortcuts'
 import { registerStatsHandlers } from '@main/ipc/handlers/stats'
 import { registerGlassesHandlers } from '@main/ipc/handlers/glasses'
+import { registerSetupHandlers } from '@main/ipc/handlers/setup'
 import { app } from 'electron'
 import { EVENT_CHANNELS } from '@shared/ipc/channels'
 import { GLASSES_SNOOZE_MINUTES } from '@shared/constants'
@@ -98,7 +101,16 @@ export class Application {
     const settings = new SettingsService()
     const displays = new DisplayService()
     const timer = new TimerService({ getSettings: () => settings.get('timer') })
-    const overlay = new OverlayService({ settings, displays, windows: this.windows })
+    const notifications = new NotificationService({ displays, windows: this.windows })
+    const overlay = new OverlayService({
+      settings,
+      displays,
+      windows: this.windows,
+      coachMark: {
+        show: (bounds, durationMs) => notifications.showCoachMark(bounds, durationMs),
+        dismiss: () => notifications.dismissCoachMark(),
+      },
+    })
     const sound = new SoundService({ settings, windows: this.windows })
     const breaks = new BreakService({
       settings,
@@ -120,7 +132,6 @@ export class Application {
     const fullscreen = new FullscreenWatcher({ settings, timer })
     const stats = new StatsService({ settings, timer, appVersion: app.getVersion() })
 
-    const notifications = new NotificationService({ displays, windows: this.windows })
     const glasses = new GlassesService({
       settings,
       timer,
@@ -178,18 +189,37 @@ export class Application {
 
     this.registerHandlers(settings, displays, timer, overlay, shortcuts, stats, glasses)
 
-    if (settings.get('startTimerOnLaunch')) timer.start()
-    overlay.sync()
     tray.start()
     shortcuts.apply()
     idle.start()
     fullscreen.start()
     stats.start()
-    glasses.sync()
     void this.applyAutoLaunch(settings.get('launchAtLogin'))
-    this.showMain()
 
-    await Promise.resolve()
+    /**
+     * Setup runs before anything is shown, and before the timer starts.
+     *
+     * It is awaited on purpose: the wizard writes the rhythm, the theme and
+     * the glasses setting, and starting the timer or opening the dashboard
+     * first would mean both immediately becoming stale. `maybeRunSetup`
+     * resolves straight away when there is no setup flow to run.
+     */
+    await maybeRunSetup({
+      settings: {
+        get: (path) => settings.get(path),
+        set: (path, value) => settings.set(path, value),
+      },
+      showSetupWindow: () => this.showSetupWindow(),
+      log: {
+        info: (message) => this.log.info(message),
+        warn: (message, error) => this.log.warn(message, error),
+      },
+    })
+
+    if (settings.get('startTimerOnLaunch')) timer.start()
+    overlay.sync()
+    glasses.sync()
+    this.showMain()
   }
 
   /** Tears services down in the reverse of the order they were built. */
@@ -224,6 +254,14 @@ export class Application {
     registerSettingsHandlers(this.registry, settings)
     registerShortcutHandlers(this.registry, shortcuts)
     registerStatsHandlers(this.registry, stats)
+    registerSetupHandlers(this.registry, {
+      settings,
+      windows: this.windows,
+      relaunch: () => {
+        app.relaunch()
+        this.deps.quit()
+      },
+    })
     registerGlassesHandlers(this.registry, {
       glasses,
       listDevices: () => this.listCameras(),
@@ -249,6 +287,23 @@ export class Application {
     })
 
     this.registry.assertComplete()
+  }
+
+  /**
+   * Opens the setup wizard and resolves once it has closed.
+   *
+   * Called only by the setup module, which may not exist. Nothing else in the
+   * app reaches this, so with the module deleted it is simply never invoked.
+   */
+  private showSetupWindow(): Promise<void> {
+    return new Promise((resolve) => {
+      const window = this.windows.ensure('setup', () => createSetupWindow())
+      if (window.isDestroyed()) {
+        resolve()
+        return
+      }
+      window.once('closed', () => resolve())
+    })
   }
 
   /**

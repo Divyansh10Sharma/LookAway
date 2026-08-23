@@ -1,7 +1,7 @@
 /** Window and display shapes crossing the IPC boundary. */
 
 /** Which renderer surface a window hosts. Also the WindowManager registry key. */
-export type WindowId = 'main' | 'overlay' | 'toast' | 'camera' | 'setup'
+export type WindowId = 'main' | 'overlay' | 'toast' | 'coach' | 'camera' | 'setup'
 
 export interface Bounds {
   x: number

@@ -17,6 +17,13 @@ const closeMock = vi.fn()
 const quitMock = vi.fn()
 const showMainMock = vi.fn()
 const showOverlayMenuMock = vi.fn()
+const relaunchMock = vi.fn()
+
+/** Records which windows the setup handlers asked to close. */
+const setupWindows = {
+  has: vi.fn(() => false),
+  close: vi.fn(),
+}
 
 /** Stands in for GlassesService; its scheduling rules are unit-tested. */
 const glassesStub = {
@@ -172,6 +179,7 @@ const { registerTimerHandlers } = await import('@main/ipc/handlers/timer')
 const { registerShortcutHandlers } = await import('@main/ipc/handlers/shortcuts')
 const { registerStatsHandlers } = await import('@main/ipc/handlers/stats')
 const { registerGlassesHandlers } = await import('@main/ipc/handlers/glasses')
+const { registerSetupHandlers } = await import('@main/ipc/handlers/setup')
 const { TimerService } = await import('@main/services/TimerService')
 const { DEFAULT_SETTINGS: DEFAULTS } = await import('@shared/schema/settings')
 
@@ -237,6 +245,12 @@ beforeEach(() => {
   registerTimerHandlers(registry, timer)
   registerShortcutHandlers(registry, shortcutsStub as never)
   registerStatsHandlers(registry, statsStub as never)
+  registerSetupHandlers(registry, {
+    settings,
+    windows: setupWindows as never,
+    relaunch: relaunchMock,
+    now: () => new Date('2026-05-20T09:00:00Z'),
+  })
   registerGlassesHandlers(registry, {
     glasses: glassesStub as never,
     listDevices: async () => [{ deviceId: 'cam-1', label: 'Built-in Camera' }],
@@ -672,5 +686,38 @@ describe('camera channels', () => {
     expect(assets.model.byteLength).toBe(8)
     expect(assets.wasmLoader.byteLength).toBe(4)
     expect(assets.wasmBinary.byteLength).toBe(16)
+  })
+})
+
+describe('setup channels', () => {
+  it('reports the current setup state', async () => {
+    const state = (await invoke(INVOKE_CHANNELS.SetupGetState)) as {
+      completed: boolean
+      running: boolean
+    }
+    expect(state.completed).toBe(false)
+    expect(state.running).toBe(false)
+  })
+
+  it.each([
+    ['completing', INVOKE_CHANNELS.SetupComplete],
+    ['skipping', INVOKE_CHANNELS.SetupSkip],
+  ])('marks setup done and closes the window when %s', async (_label, channel) => {
+    await invoke(channel)
+
+    // Skipping is a real answer, not a deferral: both write the same flag.
+    expect(settings.get('setup.completed')).toBe(true)
+    expect(settings.get('setup.completedAt')).toBe('2026-05-20T09:00:00.000Z')
+    expect(setupWindows.close).toHaveBeenCalledWith('setup')
+  })
+
+  it('clears the flag and restarts when asked to run setup again', async () => {
+    await invoke(INVOKE_CHANNELS.SetupComplete)
+    expect(settings.get('setup.completed')).toBe(true)
+
+    await invoke(INVOKE_CHANNELS.SetupRerun)
+
+    expect(settings.get('setup.completed')).toBe(false)
+    expect(relaunchMock).toHaveBeenCalledTimes(1)
   })
 })

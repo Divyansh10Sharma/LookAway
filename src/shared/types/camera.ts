@@ -58,8 +58,18 @@ export interface VisionAssets {
   readonly wasmBinary: ArrayBuffer
 }
 
-/** What the toast window is asked to show. */
+/**
+ * What a small floating notice is asked to show.
+ *
+ * Two variants share one window because they share all of its behaviour —
+ * slide in from the side, count down a thin progress line, pause on hover,
+ * never take focus. A `reminder` offers a snooze; a `coach` mark is a one-time
+ * hint with nothing to snooze.
+ */
+export type ToastVariant = 'reminder' | 'coach'
+
 export interface ToastPayload {
+  readonly variant: ToastVariant
   readonly title: string
   readonly body: string
   readonly durationMs: number

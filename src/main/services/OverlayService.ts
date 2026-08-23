@@ -14,7 +14,7 @@
 import type { BrowserWindow } from 'electron'
 import { OVERLAY_SIZES, OVERLAY_SNAP_ANIMATION_MS } from '@shared/constants'
 import type { OverlaySize } from '@shared/schema/settings'
-import type { DisplayInfo, DisplayLayout } from '@shared/types/window'
+import type { Bounds, DisplayInfo, DisplayLayout } from '@shared/types/window'
 import {
   cornerPosition,
   displayById,
@@ -32,10 +32,18 @@ import type { DisplayService } from '@main/services/DisplayService'
 import type { WindowManager } from '@main/windows/WindowManager'
 import { createOverlayWindow } from '@main/windows/overlayWindow'
 
+/** How long the one-time "drag me anywhere" hint stays up. */
+export const COACH_MARK_MS = 8000
+
 export interface OverlayServiceDeps {
   readonly settings: SettingsService
   readonly displays: DisplayService
   readonly windows: WindowManager
+  /** Shows and hides the one-time coach-mark. Absent in tests. */
+  readonly coachMark?: {
+    show(bounds: Bounds, durationMs: number): void
+    dismiss(): void
+  }
   readonly logger?: Logger
   /** Injected so the snap animation can be driven deterministically in tests. */
   readonly requestFrame?: (callback: () => void) => void
@@ -85,6 +93,7 @@ export class OverlayService {
     )
 
     this.applyClickThrough()
+    this.maybeShowCoachMark({ ...position, ...size })
     this.log.info(`Overlay shown at ${position.x},${position.y}`)
   }
 
@@ -106,6 +115,8 @@ export class OverlayService {
     const window = this.window()
     if (!window) return null
 
+    // The hint has served its purpose the moment the user drags.
+    this.dismissCoachMark()
     this.cancelSnapAnimation()
 
     const size = this.currentSize()
@@ -206,6 +217,26 @@ export class OverlayService {
   dispose(): void {
     this.disposed = true
     this.cancelSnapAnimation()
+    this.deps.coachMark?.dismiss()
+  }
+
+  /**
+   * Shows the "drag me anywhere" hint, once ever.
+   *
+   * The flag flips as the hint is shown rather than when it is dismissed: a
+   * user who never notices it still should not be shown it again next launch
+   * (SPEC.md §8).
+   */
+  private maybeShowCoachMark(bounds: Bounds): void {
+    if (!this.deps.coachMark) return
+    if (this.deps.settings.get('hints.overlayCoachMarkShown')) return
+
+    this.deps.settings.set('hints.overlayCoachMarkShown', true)
+    this.deps.coachMark.show(bounds, COACH_MARK_MS)
+  }
+
+  private dismissCoachMark(): void {
+    this.deps.coachMark?.dismiss()
   }
 
   // --------------------------------------------------------------- internals

@@ -8,6 +8,7 @@
 
 import { app } from 'electron'
 import { APP_NAME } from '@shared/constants'
+import type { SetupDeps, SetupOutcome } from '@shared/types/setup'
 import { createLogger, type Logger } from '@main/app/logging'
 
 export interface LifecycleDeps {
@@ -122,19 +123,62 @@ export class Lifecycle {
 }
 
 /**
- * Runs the detachable setup module, if it is present.
+ * True when an error means "that module is not there", rather than "that
+ * module is there and threw".
  *
- * The import is dynamic and failure-tolerant on purpose: deleting
- * `src/main/setup/setupModule.ts` must leave a working app (SPEC.md §9). The
- * real implementation lands in Phase 9; until then the module does not exist,
- * which is exactly the case this function is built to survive.
+ * The distinction matters: the first is the supported case of a deleted setup
+ * flow, and the second is a bug that deserves to be logged as one. Node names
+ * it differently depending on the module system, and a bundler that left the
+ * import unresolved names it differently again, so all three shapes are
+ * recognised.
  */
 export function isModuleNotFound(error: unknown): boolean {
   if (typeof error !== 'object' || error === null) return false
+
   const code = (error as { code?: unknown }).code
   if (code === 'MODULE_NOT_FOUND' || code === 'ERR_MODULE_NOT_FOUND') return true
+
   const message = (error as { message?: unknown }).message
   return (
-    typeof message === 'string' && /cannot find module|failed to (?:load|resolve)/i.test(message)
+    typeof message === 'string' &&
+    /cannot find module|failed to (?:load|resolve|fetch)|module not found|dynamically imported module/i.test(
+      message,
+    )
   )
+}
+
+/**
+ * Runs the setup flow, if there is one.
+ *
+ * The import is dynamic and failure-tolerant on purpose: deleting
+ * `src/main/setup/setupModule.ts` must leave a working app that boots straight
+ * into the dashboard with defaults (SPEC.md §9). This is the single call site,
+ * and the only place in the main process that knows a setup flow can exist.
+ *
+ * It goes through the `@setup/*` alias rather than a relative path so that
+ * TypeScript can fall back to the ambient declaration in
+ * `src/shared/types/setup-module.d.ts` when the file is gone; a relative import
+ * of a missing file is an error nothing can suppress.
+ *
+ * Every failure path ends the same way — mark setup done and carry on. A
+ * missing module is expected and logged as information; a module that throws is
+ * a bug and logged as one, but neither stops the app from starting.
+ */
+export async function maybeRunSetup(deps: SetupDeps): Promise<SetupOutcome> {
+  try {
+    const module = await import('@setup/setupModule')
+    const setup = module.default(deps)
+
+    if (!setup.shouldRun()) return 'skipped'
+    return await setup.run()
+  } catch (error) {
+    if (isModuleNotFound(error)) {
+      deps.log.info('Setup module absent — continuing with defaults.')
+    } else {
+      deps.log.warn('Setup failed; continuing with defaults.', error)
+    }
+
+    deps.settings.set('setup.completed', true)
+    return 'unavailable'
+  }
 }

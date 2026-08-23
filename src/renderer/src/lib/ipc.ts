@@ -130,6 +130,13 @@ export const ipc = {
       bridge().shortcuts.onChanged(listener),
   },
 
+  setup: {
+    getState: () => bridge().setup.getState(),
+    complete: (): Promise<void> => bridge().setup.complete(),
+    skip: (): Promise<void> => bridge().setup.skip(),
+    rerun: (): Promise<void> => bridge().setup.rerun(),
+  },
+
   app: {
     getInfo: () => bridge().app.getInfo(),
     openExternal: (url: string): Promise<void> => bridge().app.openExternal(url),

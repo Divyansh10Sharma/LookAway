@@ -8,7 +8,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Glasses, X } from 'lucide-react'
+import { Glasses, Move, X } from 'lucide-react'
 import type { ToastPayload } from '@shared/types/camera'
 import { ipc } from '@renderer/lib/ipc'
 import { cn } from '@renderer/lib/cn'
@@ -77,12 +77,17 @@ export function ToastApp(): React.JSX.Element | null {
       onPointerEnter={() => setHovered(true)}
       onPointerLeave={() => setHovered(false)}
       onClick={() => {
-        void ipc.window.openMain()
+        // A coach-mark is a hint, not a link: clicking it just dismisses it.
+        if (payload.variant === 'reminder') void ipc.window.openMain()
         close()
       }}
     >
       <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white/10">
-        <Glasses className="h-5 w-5" aria-hidden />
+        {payload.variant === 'coach' ? (
+          <Move className="h-5 w-5" aria-hidden />
+        ) : (
+          <Glasses className="h-5 w-5" aria-hidden />
+        )}
       </div>
 
       <div className="min-w-0 flex-1">
@@ -91,21 +96,23 @@ export function ToastApp(): React.JSX.Element | null {
       </div>
 
       <div className="flex shrink-0 items-center gap-1" data-no-drag>
-        <button
-          type="button"
-          className={cn(
-            'rounded-lg px-2 py-1.5 text-[12px] text-zinc-300',
-            'transition-colors duration-150 hover:bg-white/10 hover:text-zinc-100',
-            'focus-visible:ring-2 focus-visible:ring-white/60 focus-visible:outline-none',
-          )}
-          onClick={(event) => {
-            event.stopPropagation()
-            void ipc.glasses.snooze(payload.snoozeMinutes)
-            close()
-          }}
-        >
-          Snooze {payload.snoozeMinutes}m
-        </button>
+        {payload.variant === 'reminder' ? (
+          <button
+            type="button"
+            className={cn(
+              'rounded-lg px-2 py-1.5 text-[12px] text-zinc-300',
+              'transition-colors duration-150 hover:bg-white/10 hover:text-zinc-100',
+              'focus-visible:ring-2 focus-visible:ring-white/60 focus-visible:outline-none',
+            )}
+            onClick={(event) => {
+              event.stopPropagation()
+              void ipc.glasses.snooze(payload.snoozeMinutes)
+              close()
+            }}
+          >
+            Snooze {payload.snoozeMinutes}m
+          </button>
+        ) : null}
         <button
           type="button"
           aria-label="Dismiss"
