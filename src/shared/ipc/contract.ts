@@ -12,6 +12,7 @@ import type { AnySettingsValue, SettingsPath } from '../schema/paths'
 import type { AppInfo } from '../types/app'
 import type { PostponeMinutes, TimerSnapshot } from '../types/timer'
 import type { DisplayLayout } from '../types/window'
+import type { ResolvedPosition } from '../utils/geometry'
 import type { EventChannel, InvokeChannel, IpcChannel } from './channels'
 
 export interface SettingsSetRequest {
@@ -35,6 +36,14 @@ export interface TimerPostponeResponse {
   readonly state: TimerSnapshot
 }
 
+/** A drag step from the overlay's pointer handler. */
+export interface SetOverlayBoundsRequest {
+  readonly x: number
+  readonly y: number
+  /** True on pointer release: snap to the nearest edge and remember the spot. */
+  readonly commit: boolean
+}
+
 export interface IpcInvokeMap {
   'timer:getState': { request: void; response: TimerSnapshot }
   'timer:start': { request: void; response: TimerSnapshot }
@@ -55,6 +64,13 @@ export interface IpcInvokeMap {
   'app:quit': { request: void; response: void }
 
   'window:openMain': { request: void; response: void }
+  'window:setOverlayBounds': {
+    request: SetOverlayBoundsRequest
+    response: ResolvedPosition | null
+  }
+  'window:setIgnoreMouseEvents': { request: { ignore: boolean }; response: void }
+  'window:cycleOverlayCorner': { request: void; response: ResolvedPosition | null }
+  'window:showOverlayMenu': { request: void; response: void }
   'window:closeSelf': { request: void; response: void }
   'window:getDisplayInfo': { request: void; response: DisplayLayout }
 }

@@ -16,6 +16,20 @@ const openExternalMock = vi.fn(async () => undefined)
 const closeMock = vi.fn()
 const quitMock = vi.fn()
 const showMainMock = vi.fn()
+const showOverlayMenuMock = vi.fn()
+
+/** Stands in for OverlayService; the placement rules themselves are unit-tested. */
+const overlayStub = {
+  setPosition: vi.fn((point: { x: number; y: number }, commit: boolean) => ({
+    x: point.x,
+    y: point.y,
+    displayId: 1,
+    snappedX: commit,
+    snappedY: false,
+  })),
+  setIgnoreMouseEvents: vi.fn(),
+  cycleCorner: vi.fn(() => ({ x: 12, y: 12, displayId: 1, snappedX: true, snappedY: true })),
+}
 
 vi.mock('electron', () => {
   const displays = [
@@ -139,7 +153,9 @@ beforeEach(() => {
   registerWindowHandlers(registry, {
     windows: new WindowManager(silentLogger),
     displays: new DisplayService(silentLogger),
+    overlay: overlayStub as never,
     showMain: showMainMock,
+    showOverlayMenu: showOverlayMenuMock,
   })
 })
 
@@ -340,5 +356,56 @@ describe('timer channels', () => {
     ['no payload', undefined],
   ])('rejects %s for postpone', async (_label, request) => {
     await expect(invoke(INVOKE_CHANNELS.TimerPostpone, request)).rejects.toThrow()
+  })
+})
+
+describe('overlay placement channels', () => {
+  it('passes a drag step straight through without committing', async () => {
+    const result = await invoke(INVOKE_CHANNELS.WindowSetOverlayBounds, {
+      x: 400,
+      y: 300,
+      commit: false,
+    })
+    expect(overlayStub.setPosition).toHaveBeenCalledWith({ x: 400, y: 300 }, false)
+    expect(result).toMatchObject({ x: 400, y: 300 })
+  })
+
+  it('commits on release', async () => {
+    await invoke(INVOKE_CHANNELS.WindowSetOverlayBounds, { x: 4, y: 4, commit: true })
+    expect(overlayStub.setPosition).toHaveBeenCalledWith({ x: 4, y: 4 }, true)
+  })
+
+  it.each([
+    ['a missing commit flag', { x: 1, y: 2 }],
+    ['a non-numeric coordinate', { x: 'left', y: 2, commit: false }],
+    ['an infinite coordinate', { x: Number.POSITIVE_INFINITY, y: 2, commit: false }],
+    ['a NaN coordinate', { x: Number.NaN, y: 2, commit: false }],
+    ['no payload', undefined],
+  ])('rejects %s', async (_label, request) => {
+    await expect(invoke(INVOKE_CHANNELS.WindowSetOverlayBounds, request)).rejects.toThrow()
+    expect(overlayStub.setPosition).not.toHaveBeenCalled()
+  })
+
+  it('toggles hit-testing for click-through', async () => {
+    await invoke(INVOKE_CHANNELS.WindowSetIgnoreMouseEvents, { ignore: true })
+    expect(overlayStub.setIgnoreMouseEvents).toHaveBeenCalledWith(true)
+  })
+
+  it('rejects a non-boolean ignore flag', async () => {
+    await expect(
+      invoke(INVOKE_CHANNELS.WindowSetIgnoreMouseEvents, { ignore: 'yes' }),
+    ).rejects.toThrow()
+    expect(overlayStub.setIgnoreMouseEvents).not.toHaveBeenCalled()
+  })
+
+  it('cycles the widget round the corners', async () => {
+    const result = await invoke(INVOKE_CHANNELS.WindowCycleOverlayCorner)
+    expect(overlayStub.cycleCorner).toHaveBeenCalledTimes(1)
+    expect(result).toMatchObject({ x: 12, y: 12 })
+  })
+
+  it('opens the context menu', async () => {
+    await invoke(INVOKE_CHANNELS.WindowShowOverlayMenu)
+    expect(showOverlayMenuMock).toHaveBeenCalledTimes(1)
   })
 })

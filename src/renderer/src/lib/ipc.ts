@@ -87,6 +87,12 @@ export const ipc = {
 
   window: {
     openMain: (): Promise<void> => bridge().window.openMain(),
+    setOverlayBounds: (x: number, y: number, commit: boolean) =>
+      bridge().window.setOverlayBounds(x, y, commit),
+    setIgnoreMouseEvents: (ignore: boolean): Promise<void> =>
+      bridge().window.setIgnoreMouseEvents(ignore),
+    cycleOverlayCorner: () => bridge().window.cycleOverlayCorner(),
+    showOverlayMenu: (): Promise<void> => bridge().window.showOverlayMenu(),
     closeSelf: (): Promise<void> => bridge().window.closeSelf(),
     getDisplayInfo: () => bridge().window.getDisplayInfo(),
   },

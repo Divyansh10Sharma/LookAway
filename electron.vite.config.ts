@@ -13,6 +13,7 @@ const r = (...segments: string[]): string => resolve(rootDir, ...segments)
  */
 const rendererEntries = {
   index: r('src/renderer/index.html'),
+  overlay: r('src/renderer/overlay.html'),
 }
 
 const sharedAliases = {

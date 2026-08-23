@@ -1,0 +1,74 @@
+/**
+ * Overlay-only styling.
+ *
+ * The window is transparent, so the page paints nothing behind the widget: any
+ * background here would show up as an opaque rectangle floating over the
+ * user's desktop.
+ */
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  background: transparent;
+  overflow: hidden;
+}
+
+body {
+  /* The widget handles its own cursor; the page behind it must not show one. */
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.overlay-surface {
+  /* Hint the compositor: opacity is animated on hover, nothing else moves. */
+  will-change: opacity;
+  transition: opacity 150ms ease-out;
+  box-shadow:
+    0 8px 24px -8px rgb(0 0 0 / 0.55),
+    0 2px 6px -2px rgb(0 0 0 / 0.4);
+}
+
+/**
+ * The gentle pulse during the break heads-up window. Scale stays at or below 1
+ * so the ring can never grow past the window's edge and clip.
+ */
+@keyframes ring-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: rotate(-90deg) scale(1);
+  }
+  50% {
+    opacity: 0.72;
+    transform: rotate(-90deg) scale(0.94);
+  }
+}
+
+.ring-pulse {
+  animation: ring-pulse 1600ms ease-in-out infinite;
+  transform-origin: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .overlay-surface {
+    transition-duration: 1ms;
+  }
+
+  /* Reduced motion keeps the signal but drops the movement: fade only. */
+  @keyframes ring-pulse {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.72;
+    }
+  }
+
+  .ring-pulse {
+    animation-duration: 2400ms;
+  }
+}

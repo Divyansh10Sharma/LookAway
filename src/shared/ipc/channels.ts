@@ -26,6 +26,10 @@ export const INVOKE_CHANNELS = {
   AppQuit: 'app:quit',
 
   WindowOpenMain: 'window:openMain',
+  WindowSetOverlayBounds: 'window:setOverlayBounds',
+  WindowSetIgnoreMouseEvents: 'window:setIgnoreMouseEvents',
+  WindowCycleOverlayCorner: 'window:cycleOverlayCorner',
+  WindowShowOverlayMenu: 'window:showOverlayMenu',
   WindowCloseSelf: 'window:closeSelf',
   WindowGetDisplayInfo: 'window:getDisplayInfo',
 } as const

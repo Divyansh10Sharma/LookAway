@@ -11,6 +11,7 @@ import type { Settings } from '../schema/settings'
 import type { AnySettingsValue, SettingsPath } from '../schema/paths'
 import type { AppInfo } from '../types/app'
 import type { DisplayLayout } from '../types/window'
+import type { ResolvedPosition } from '../utils/geometry'
 import type { SettingsChangedPayload, TimerPostponeResponse } from './contract'
 import type { PostponeMinutes, TimerSnapshot } from '../types/timer'
 
@@ -45,6 +46,10 @@ export interface AppApi {
 
 export interface WindowApi {
   openMain(): Promise<void>
+  setOverlayBounds(x: number, y: number, commit: boolean): Promise<ResolvedPosition | null>
+  setIgnoreMouseEvents(ignore: boolean): Promise<void>
+  cycleOverlayCorner(): Promise<ResolvedPosition | null>
+  showOverlayMenu(): Promise<void>
   closeSelf(): Promise<void>
   getDisplayInfo(): Promise<DisplayLayout>
 }

@@ -29,6 +29,22 @@ export const LIMITS = {
   soundVolume: { min: 0, max: 1 },
 } as const
 
+/**
+ * Pixel size of the overlay widget in each mode. The window is sized exactly to
+ * its content: a transparent window is hit-testable across its whole rectangle,
+ * so any padding would swallow clicks meant for what is behind it.
+ */
+export const OVERLAY_SIZES = {
+  compact: { width: 64, height: 64 },
+  expanded: { width: 232, height: 64 },
+} as const
+
+/** How long the magnet animation takes when the widget snaps to an edge. */
+export const OVERLAY_SNAP_ANIMATION_MS = 140
+
+/** Pointer dwell needed to make a click-through overlay interactive again. */
+export const OVERLAY_DWELL_MS = 400
+
 /** Postpone durations offered on the pre-break heads-up and the break screen. */
 export const POSTPONE_MINUTES = [2, 5, 10] as const
 

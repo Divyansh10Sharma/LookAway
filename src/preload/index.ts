@@ -19,6 +19,7 @@ import type { AnySettingsValue, SettingsPath } from '@shared/schema/paths'
 import type { AppInfo } from '@shared/types/app'
 import type { PostponeMinutes, TimerSnapshot } from '@shared/types/timer'
 import type { DisplayLayout } from '@shared/types/window'
+import type { ResolvedPosition } from '@shared/utils/geometry'
 
 /**
  * Subscribes to a main-process event, stripping the Electron event object so
@@ -62,6 +63,13 @@ const api = {
   },
   window: {
     openMain: (): Promise<void> => ipcRenderer.invoke(INVOKE_CHANNELS.WindowOpenMain),
+    setOverlayBounds: (x: number, y: number, commit: boolean): Promise<ResolvedPosition | null> =>
+      ipcRenderer.invoke(INVOKE_CHANNELS.WindowSetOverlayBounds, { x, y, commit }),
+    setIgnoreMouseEvents: (ignore: boolean): Promise<void> =>
+      ipcRenderer.invoke(INVOKE_CHANNELS.WindowSetIgnoreMouseEvents, { ignore }),
+    cycleOverlayCorner: (): Promise<ResolvedPosition | null> =>
+      ipcRenderer.invoke(INVOKE_CHANNELS.WindowCycleOverlayCorner),
+    showOverlayMenu: (): Promise<void> => ipcRenderer.invoke(INVOKE_CHANNELS.WindowShowOverlayMenu),
     closeSelf: (): Promise<void> => ipcRenderer.invoke(INVOKE_CHANNELS.WindowCloseSelf),
     getDisplayInfo: (): Promise<DisplayLayout> =>
       ipcRenderer.invoke(INVOKE_CHANNELS.WindowGetDisplayInfo),

@@ -212,3 +212,81 @@ Phase 3 is specified as the state machine "before any timer UI exists", and ther
 window renders a countdown yet. But wiring `timer:*` now means the machine is exercised by the
 running app from the moment it exists — a real 1-minute cycle was verified end to end in the log
 before this phase was committed — and Phase 4 can be purely about the overlay window.
+
+## Phase 4 — Overlay
+
+### D27. The countdown ring is animated by CSS, not by JavaScript
+
+The obvious implementation is a `requestAnimationFrame` loop recomputing the arc every frame. That
+burns CPU sixty times a second to move a 20-minute countdown by one 1200th of a circle — invisible
+work, on a widget that is supposed to sit at under 1% idle CPU.
+
+Instead React writes a new `stroke-dashoffset` once per second, when the main process broadcasts,
+and a `1000ms linear` transition carries the arc between the two values. The browser interpolates
+on its own, and the overlay runs _no JavaScript at all_ between updates. The ring is keyed by
+phase, so a phase change re-mounts it and the arc jumps to its new position instead of sliding
+across the dial.
+
+### D28. Dragging goes through IPC, and only the main process knows about edges
+
+The renderer captures the pointer and reports absolute screen coordinates; the main process owns
+every decision about where the widget may land, because only it can see work areas, display
+boundaries and DPI scaling. `-webkit-app-region: drag` is not used at all, as SPEC.md §5 requires:
+it swallows pointer events on everything inside the draggable region, which would cost the widget
+its buttons.
+
+Moves are coalesced to one per animation frame, so a fast drag sends about 60 messages a second
+rather than one per pointer event.
+
+### D29. Snapping happens on release, not during the drag
+
+Snapping mid-drag makes the pointer and the widget disagree about where they are — the widget
+jumps to an edge while the cursor is still 15 pixels away, and every subsequent move fights it. So
+`setPosition` tracks the pointer exactly while the button is down (`commit: false`) and snaps once
+on release (`commit: true`), easing into place over 140ms. That eased move _is_ the magnet
+animation.
+
+### D30. Overlay positions are keyed by a hash of the display arrangement
+
+`overlay.positions` maps a layout hash to a position. The hash is built from each display's
+geometry and scale factor, sorted, so it identifies "this exact monitor arrangement" rather than
+relying on display ids, which are not stable across reboots on every platform. Undocking a laptop
+therefore restores where the widget sat when undocked, and re-docking restores the docked spot,
+because both entries survive independently. Verified end to end: dragged to (36, 29), quit,
+relaunched, and the widget came back at (36, 29).
+
+### D31. Click-through reads Alt off mouse-move events, not the keyboard
+
+A window with `setIgnoreMouseEvents(true)` never takes keyboard focus, so a `keydown` listener for
+the Alt modifier would never fire. But `forward: true` keeps delivering _mouse_ events to the
+renderer even while clicks pass through, and every one of them carries `altKey`. Reading the
+modifier off the movement is what makes the requirement implementable at all. The 400ms dwell
+restarts on each move, so it fires when the pointer comes to rest rather than merely crossing the
+widget.
+
+### D32. The overlay window is `focusable: false`
+
+Clicking the widget's pause button must not pull focus out of whatever the user is typing in. A
+non-focusable window still receives mouse and pointer events on Windows, macOS and Linux, so the
+drag handler and the buttons work as normal.
+
+### D33. `OverlayService` is a new file, not in the spec's tree
+
+SPEC.md §4 lists `windows/overlayWindow.ts` but no service to go with it. Position persistence,
+display-change recovery, size re-anchoring and the snap animation are behaviour with state, not
+window construction, and putting them in the window factory would have made it a god file. The
+factory now does nothing but build a `BrowserWindow` with the right options.
+
+### D34. The expanded widget is 232px, not the ~200px in the spec
+
+Verified by screenshotting the running app: at 208px the "TO BREAK" caption truncated to an
+ellipsis and the countdown clipped. 232px fits the ring, an `MM:SS` countdown in tabular numerals,
+the caption and three 28px controls with room to breathe.
+
+### D35. The coach-mark is deferred to Phase 9
+
+SPEC.md §8 asks for a one-time "Drag me anywhere" coach-mark when the overlay first appears, and
+§9 ties it to the end of the setup wizard. It cannot render inside a 64px transparent window — it
+would be clipped — so it needs a window of its own, which belongs with the setup flow that
+triggers it. Shipping a clipped version now would have been worse than shipping it in the phase
+that owns it.
