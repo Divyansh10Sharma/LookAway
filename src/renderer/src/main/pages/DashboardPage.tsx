@@ -10,6 +10,7 @@ import type { TimerPhase, TimerSnapshot } from '@shared/types/timer'
 import { ipc } from '@renderer/lib/ipc'
 import { cn } from '@renderer/lib/cn'
 import { ringColor } from '@renderer/lib/accent'
+import { ringTransitionMs } from '@renderer/lib/ringMotion'
 import { Badge, Button, Card, Ring } from '@renderer/components/ui'
 import { ShortcutSummary } from '../components/ShortcutSummary'
 
@@ -92,7 +93,7 @@ export function DashboardPage({ settings, timer }: DashboardPageProps): React.JS
             size={168}
             thickness={10}
             color={color}
-            transitionMs={running ? 1000 : 0}
+            transitionMs={ringTransitionMs(state.totalMs, running)}
           >
             <div className="text-center">
               <div className="tnum text-3xl font-semibold tracking-tight">

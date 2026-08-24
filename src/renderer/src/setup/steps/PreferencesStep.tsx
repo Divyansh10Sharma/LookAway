@@ -9,7 +9,7 @@
 
 import { LIMITS } from '@shared/constants'
 import type { Accent, Theme } from '@shared/schema/settings'
-import { ACCENT_HEX } from '@renderer/lib/accent'
+import { accentSwatch } from '@renderer/lib/accent'
 import { cn } from '@renderer/lib/cn'
 import { Select, SettingRow, Slider, Toggle } from '@renderer/components/ui'
 import type { StepProps } from './RhythmStep'
@@ -76,7 +76,7 @@ export function PreferencesStep({ settings, write }: StepProps): React.JSX.Eleme
                     settings.accent === accent &&
                       'ring-2 ring-[var(--fg)] ring-offset-2 ring-offset-[var(--bg)]',
                   )}
-                  style={{ background: ACCENT_HEX[accent] }}
+                  style={{ background: accentSwatch(accent) }}
                 />
               ))}
             </div>

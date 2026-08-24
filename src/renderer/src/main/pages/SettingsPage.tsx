@@ -16,7 +16,7 @@ import { LIMITS } from '@shared/constants'
 import type { Accent, Settings, Theme } from '@shared/schema/settings'
 import type { OnWakeBehavior, OverlaySize } from '@shared/schema/settings'
 import { ipc } from '@renderer/lib/ipc'
-import { ACCENT_HEX } from '@renderer/lib/accent'
+import { accentSwatch } from '@renderer/lib/accent'
 import { cn } from '@renderer/lib/cn'
 import type { SettingWriter } from '@renderer/hooks/useSettingWriter'
 import {
@@ -451,7 +451,7 @@ export function SettingsPage({ settings, writer }: SettingsPageProps): React.JSX
                     settings.accent === accent &&
                       'ring-2 ring-[var(--fg)] ring-offset-2 ring-offset-[var(--bg-elevated)]',
                   )}
-                  style={{ background: ACCENT_HEX[accent] }}
+                  style={{ background: accentSwatch(accent) }}
                 />
               ))}
             </div>

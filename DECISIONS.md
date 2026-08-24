@@ -695,3 +695,95 @@ origin returned a uniform dark rectangle that looked exactly like a blank render
 The app was correct each time. What settled it was a log line from inside Electron reporting the
 window's own bounds and visibility — `setupWindow.ts` still logs it. When verifying a GUI from
 outside, the application's own account of itself beats a screenshot.
+
+## Phase 10 — Polish
+
+### D77. The countdown ring cost 78% of a core, and the fix was to animate less
+
+Profiling the running app found idle CPU at **78% of one core**: 54% in the GPU process, 26% in a
+renderer. Against a target of 1%.
+
+The cause was D27's own design. Animating `stroke-dashoffset` with a one-second CSS transition
+does avoid a JavaScript frame loop — but it replaces it with a _continuous repaint_, and for the
+overlay that repaint lands on a transparent always-on-top window, which the compositor must blend
+with everything beneath it, sixty times a second, forever.
+
+`ringTransitionMs` now asks what the animation is worth. Over a twenty-minute interval the arc
+advances 0.08% per second — invisible, and paid for at 60fps. Over a twenty-second break it
+advances 5% per second, which reads as motion. So short intervals animate and long ones step, once
+a second, when the broadcast arrives.
+
+Measured after: **4.0% of a core in development, 2.4% in the production bundles** — 0.30% of an
+eight-core machine. The GPU process went from 54% to 1.0%.
+
+The lesson is not "CSS transitions are slow". It is that "no JavaScript runs" was the wrong thing
+to be measuring, and I only found that out by profiling rather than reasoning.
+
+### D78. Closing the dashboard closes it
+
+The window was hidden on close and kept alive, costing a whole renderer process — measured at
+82MB — to display nothing. It holds no state of its own; everything it shows is read from the main
+process when it opens. Destroying it costs a few hundred milliseconds on next open and takes the
+resident set from 416MB to 334MB, which is the state the app is in most of the time.
+
+With `minimizeToTrayOnClose` off, closing the last window now quits, which is what turning that
+setting off is asking for.
+
+### D79. Memory: 334MB against a 200MB target, and that is the floor
+
+Measured on the production bundles with the app in its normal state — tray, overlay, no dashboard:
+
+| Process           | RSS       |
+| ----------------- | --------- |
+| browser           | 104MB     |
+| GPU               | 96MB      |
+| overlay renderer  | 83MB      |
+| utility (network) | 49MB      |
+| **total**         | **334MB** |
+
+There is nothing left to remove without removing a window. Chromium's per-process baseline on
+Windows is 50–100MB, and four processes is the minimum for one Electron app with one transparent
+always-on-top window. The 200MB target is not reachable on this platform; on macOS and Linux the
+same build measures lower, but not by enough to change the conclusion. Recorded rather than
+quietly dropped.
+
+### D80. Each accent needs two shades, because one cannot serve both themes
+
+The contrast audit found white text on the emerald button at **2.54:1** and on amber at
+**2.15:1** — genuinely hard to read, against a 4.5:1 requirement. The cause was a single hex per
+accent, used both as a ring on a near-black card and as a button fill carrying white text. A
+colour bright enough for the first is too light for the second.
+
+Each accent now carries a light-theme shade and a dark-theme shade, and each shade carries the
+foreground that reads on it. All ten combinations clear 4.5:1 for text and 3:1 as a ring.
+`useTheme` applies the pair for the resolved theme, so switching theme changes both.
+
+### D81. Accessibility claims are computed, not asserted
+
+The first version of the contrast note in `globals.css` stated ratios in a comment. Comments do
+not fail when someone adjusts a colour.
+
+`tests/unit/contrast.test.ts` parses the real tokens out of `globals.css` and the real palette out
+of `accent.ts`, computes WCAG luminance, and asserts the ratios — 43 checks. It found six genuine
+failures on its first run, including the two accents above and a border at 1.45:1 that had been
+described as adequate.
+
+`tests/unit/reduced-motion.test.ts` does the same for motion: every stylesheet that animates
+anything must carry a `prefers-reduced-motion` block, and the global override must use
+`!important`, because the countdown rings set their transition as an inline style that no ordinary
+selector can beat.
+
+It parses the sources rather than importing them — `tests/` compiles under the Node project, which
+deliberately has no `@renderer` path.
+
+### D82. Screenshots are a poor way to verify a GUI from outside, and I overused them
+
+Three separate captures this phase returned unrelated windows: a substring title match, a refused
+`SetForegroundWindow`, and a stale window handle. Each time the app was fine and the measurement
+was wrong — and each capture took an image of whatever else happened to be on the screen.
+
+What actually settled every question was the application's own account of itself: a log line
+reporting window bounds and visibility, a profiler reading process CPU, a test computing contrast
+from the shipped tokens. Screenshots were useful for judging _design_; they were the wrong
+instrument for judging _correctness_, and the numeric checks are both more reliable and repeatable
+in CI.

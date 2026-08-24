@@ -17,8 +17,10 @@ export interface MainWindowDeps {
   readonly settings: SettingsService
   /** True once the user has chosen to quit, so close means close. */
   readonly isQuitting: () => boolean
-  /** Called when closing hid the window instead of quitting. */
+  /** Called when closing left the app running in the tray. */
   readonly onHiddenToTray?: () => void
+  /** Begins a clean shutdown, when closing the window means quitting. */
+  readonly quit: () => void
 }
 
 export function createMainWindow(deps: MainWindowDeps): BrowserWindow {
@@ -49,12 +51,28 @@ export function createMainWindow(deps: MainWindowDeps): BrowserWindow {
     return { action: 'deny' }
   })
 
-  window.on('close', (event) => {
+  /**
+   * Closing the dashboard closes it, rather than hiding it.
+   *
+   * The obvious implementation calls `preventDefault()` and `hide()`, which
+   * keeps a whole renderer process alive — measured at roughly 80MB — to
+   * display nothing. This window holds no state of its own: everything it
+   * shows is read from the main process when it opens, so destroying it costs
+   * only the few hundred milliseconds to rebuild it next time, and the app
+   * spends most of its life with the dashboard shut.
+   *
+   * With `minimizeToTrayOnClose` off, closing the last window means quitting,
+   * which is what a user who turned that setting off is asking for.
+   */
+  window.on('close', () => {
     if (deps.isQuitting()) return
-    if (!deps.settings.get('minimizeToTrayOnClose')) return
-    event.preventDefault()
-    window.hide()
-    deps.onHiddenToTray?.()
+
+    if (deps.settings.get('minimizeToTrayOnClose')) {
+      deps.onHiddenToTray?.()
+      return
+    }
+
+    deps.quit()
   })
 
   const target = rendererTarget('index')

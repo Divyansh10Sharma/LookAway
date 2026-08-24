@@ -90,8 +90,9 @@ export class Application {
       createMainWindow({
         settings,
         isQuitting: this.deps.isQuitting,
-        // Explains where the app went, once, the first time it hides itself.
+        // Explains where the app went, once, the first time it closes to tray.
         onHiddenToTray: () => this.tray?.showMinimizeHint(),
+        quit: this.deps.quit,
       }),
     )
     this.windows.focus('main')

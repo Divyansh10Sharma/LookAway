@@ -9,7 +9,7 @@
 
 import { useEffect, useState } from 'react'
 import type { Accent, Theme } from '@shared/schema/settings'
-import { ACCENT_HEX } from '@renderer/lib/accent'
+import { accentShade } from '@renderer/lib/accent'
 
 export type ResolvedTheme = 'light' | 'dark'
 
@@ -38,10 +38,15 @@ export function useTheme(theme: Theme | undefined, accent: Accent | undefined): 
 
   useEffect(() => {
     if (!accent) return
-    const hex = ACCENT_HEX[accent]
-    document.documentElement.style.setProperty('--accent', hex)
-    document.documentElement.style.setProperty('--accent-soft', `${hex}1f`)
-  }, [accent])
+
+    // The shade *and* its foreground both depend on the theme: a colour bright
+    // enough to read on a dark card cannot carry white text on a white one.
+    const shade = accentShade(accent, resolved)
+    const root = document.documentElement.style
+    root.setProperty('--accent', shade.hex)
+    root.setProperty('--accent-fg', shade.foreground)
+    root.setProperty('--accent-soft', `${shade.hex}1f`)
+  }, [accent, resolved])
 
   return resolved
 }

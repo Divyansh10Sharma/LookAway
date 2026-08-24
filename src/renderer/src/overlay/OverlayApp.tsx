@@ -17,6 +17,7 @@ import type { TimerPhase } from '@shared/types/timer'
 import { ipc } from '@renderer/lib/ipc'
 import { cn } from '@renderer/lib/cn'
 import { ringColor } from '@renderer/lib/accent'
+import { ringTransitionMs } from '@renderer/lib/ringMotion'
 import { useSettings } from '@renderer/hooks/useSettings'
 import { useTimerState } from '@renderer/hooks/useTimerState'
 import { useOverlayDrag } from '@renderer/hooks/useOverlayDrag'
@@ -26,9 +27,13 @@ import { ProgressRing } from './ProgressRing'
 /** How long a single click waits to see whether a double click follows. */
 const DOUBLE_CLICK_GRACE_MS = 220
 
-/** Phases where the ring should slide rather than jump between updates. */
-function transitionFor(phase: TimerPhase): number {
-  return phase === 'WORK' || phase === 'PRE_BREAK' || phase === 'BREAK' ? 1000 : 0
+/**
+ * Whether the ring is counting at all. How *long* the sweep takes is decided by
+ * `ringTransitionMs`, which animates short intervals and steps long ones — see
+ * the note there for what that costs when it is got wrong.
+ */
+function isCounting(phase: TimerPhase): boolean {
+  return phase === 'WORK' || phase === 'PRE_BREAK' || phase === 'BREAK'
 }
 
 function phaseLabel(phase: TimerPhase, remainingMs: number): string {
@@ -128,7 +133,7 @@ export function OverlayApp(): React.JSX.Element | null {
         color={color}
         diameter={expanded ? 36 : 56}
         thickness={expanded ? 3.5 : 4}
-        transitionMs={transitionFor(phase)}
+        transitionMs={ringTransitionMs(totalMs, isCounting(phase))}
         pulsing={phase === 'PRE_BREAK'}
       >
         {paused ? (

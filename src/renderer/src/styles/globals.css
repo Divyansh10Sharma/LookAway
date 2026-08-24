@@ -61,17 +61,21 @@
   --fg-muted: #52525b;
   --fg-subtle: #71717a;
 
-  --border: rgb(0 0 0 / 0.1);
-  --border-strong: rgb(0 0 0 / 0.16);
+  --border: rgb(0 0 0 / 0.12);
+  /* 0.16 measured 1.45:1 against white — a hairline, but below the 1.5:1 the
+     contrast audit asks of a boundary the eye has to find. */
+  --border-strong: rgb(0 0 0 / 0.22);
 
   --track: rgb(0 0 0 / 0.1);
   --danger: #dc2626;
   --warning: #b45309;
   --success: #15803d;
 
-  --accent: #3b82f6;
+  /* Overwritten by `useTheme` with the shade for the resolved theme; these are
+     the light-theme blue defaults, for the moment before it runs. */
+  --accent: #2563eb;
   --accent-fg: #ffffff;
-  --accent-soft: rgb(59 130 246 / 0.12);
+  --accent-soft: rgb(37 99 235 / 0.12);
 }
 
 [data-theme='dark'] {
@@ -88,14 +92,12 @@
   --fg-subtle: #71717a;
 
   --border: rgb(255 255 255 / 0.1);
-  --border-strong: rgb(255 255 255 / 0.18);
+  --border-strong: rgb(255 255 255 / 0.2);
 
   --track: rgb(255 255 255 / 0.12);
   --danger: #f87171;
   --warning: #fbbf24;
   --success: #4ade80;
-
-  --accent-fg: #ffffff;
 }
 
 html,
