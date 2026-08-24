@@ -1,0 +1,135 @@
+# Packaging configuration.
+#
+# `npm run dist:win` produces an NSIS installer and a portable executable,
+# `dist:mac` a universal DMG, `dist:linux` an AppImage. Nothing here is signed:
+# see the note in README.md about what that means on first run.
+
+appId: com.lookaway.app
+productName: LookAway
+copyright: Copyright © 2026 LookAway contributors
+
+directories:
+  output: release
+  buildResources: build
+
+# Only the built output and the runtime dependencies. Everything under `src/`
+# is already compiled into `out/`, and shipping it again would double the size.
+files:
+  - out/**/*
+  - package.json
+  - '!**/*.map'
+  - '!node_modules/**/{test,__tests__,tests,example,examples,doc,docs}/**'
+  - '!node_modules/**/*.{md,markdown,txt}'
+
+# Read at runtime from `process.resourcesPath`, so they cannot be bundled:
+#
+#   models/ — TrayService and ModelLoader read these from disk. The MediaPipe
+#             runtime is ~16MB and is the reason the installer is the size it
+#             is; it is what makes the app work with no network at all.
+#   tray/   — TrayService loads the platform's icon variant by name.
+#
+# Sounds and fonts are *not* here: Vite bundles those into the renderer.
+extraResources:
+  - from: resources/models
+    to: models
+  - from: resources/tray
+    to: tray
+
+asar: true
+# The model is already compressed and gains nothing from being packed; leaving
+# it outside the archive also lets it be memory-mapped rather than copied.
+asarUnpack:
+  - '**/*.node'
+
+# ------------------------------------------------------------------- Windows
+
+win:
+  icon: build/icon.ico
+  target:
+    - target: nsis
+      arch: [x64]
+    - target: portable
+      arch: [x64]
+  # Without a certificate, signing would fail the build rather than being
+  # skipped. Unsigned is stated plainly in the README instead.
+  signAndEditExecutable: true
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  allowElevation: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: LookAway
+  include: build/installer.nsh
+  # Leaving settings and statistics behind after an uninstall is how you end up
+  # with a stale config the next install silently inherits. `installer.nsh` asks
+  # first, and only removes them if the user says yes.
+  deleteAppDataOnUninstall: false
+  artifactName: ${productName}-${version}-setup.${ext}
+  uninstallDisplayName: ${productName}
+
+portable:
+  artifactName: ${productName}-${version}-portable.${ext}
+
+# --------------------------------------------------------------------- macOS
+
+mac:
+  icon: build/icon.png
+  category: public.app-category.healthcare-fitness
+  target:
+    - target: dmg
+      arch: [universal]
+  # Glasses mode needs the camera, and macOS refuses to even prompt without
+  # this. The description is what the system dialog shows the user.
+  extendInfo:
+    NSCameraUsageDescription: >-
+      LookAway checks whether you are wearing your glasses. The camera opens for
+      under a second per check, the frames are read in memory and discarded, and
+      nothing ever leaves your Mac.
+    LSUIElement: false
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
+
+dmg:
+  artifactName: ${productName}-${version}-${arch}.${ext}
+  contents:
+    - x: 130
+      y: 220
+    - x: 410
+      y: 220
+      type: link
+      path: /Applications
+
+# --------------------------------------------------------------------- Linux
+
+linux:
+  icon: build/icon.png
+  category: Utility
+  synopsis: Eye-care reminders for long screen sessions
+  description: >-
+    LookAway prompts you to look twenty feet away for twenty seconds, every
+    twenty minutes. It can also remind you to put your glasses on, using a
+    fully local camera check that never leaves your machine.
+  target:
+    - target: AppImage
+      arch: [x64]
+  # Without this, desktop environments cannot associate the running window with
+  # the .desktop entry, so the app shows a generic icon in the dock and the
+  # window list. It also matches the filename `autoLaunch.ts` writes into the
+  # XDG autostart directory.
+  desktopName: lookaway.desktop
+  syncDesktopName: true
+  desktop:
+    entry:
+      StartupNotify: 'false'
+      Terminal: 'false'
+  artifactName: ${productName}-${version}-${arch}.${ext}
+
+# electron-updater is wired but disabled by default (see UpdateService), so no
+# publish target is configured. Adding one here is all that switching it on
+# would take.
+publish: null

@@ -25,6 +25,35 @@ npm run dev
 | `npm run test:e2e`  | Runs the Playwright end-to-end suite          |
 | `npm run dist:win`  | Builds the Windows installer                  |
 
+## Building installers
+
+```bash
+npm run dist:win     # NSIS installer + portable .exe
+npm run dist:mac     # universal .dmg (arm64 + x64)
+npm run dist:linux   # AppImage
+```
+
+Output lands in `release/`. The Windows installer is about 110MB, most of which is the bundled
+MediaPipe runtime — that is the price of glasses mode working with no network access at all.
+
+**Nothing is code-signed.** On first run:
+
+- **Windows** shows a SmartScreen warning. Choose _More info_ → _Run anyway_.
+- **macOS** refuses to open the app at all. Right-click it in Finder and choose _Open_, then
+  _Open_ again in the dialog; or run `xattr -dr com.apple.quarantine /Applications/LookAway.app`.
+  The camera permission prompt appears the first time a glasses check runs.
+- **Linux** needs the AppImage marked executable: `chmod +x LookAway-*.AppImage`.
+
+Signing needs certificates this project does not ship. Add them to
+[electron-builder.yml](electron-builder.yml) and the warnings go away.
+
+### Cross-building
+
+`dist:win` works on any platform. `dist:mac` must run on macOS — the universal binary and the
+`.icns` both need Apple's tooling. `dist:linux` produces `release/linux-unpacked/` anywhere, but
+assembling the AppImage itself needs symlinks, so on Windows it requires Developer Mode or an
+elevated shell; on Linux and macOS it just works.
+
 ## Removing the setup flow
 
 The first-run wizard is deliberately detachable. Deleting it leaves an app that compiles, builds

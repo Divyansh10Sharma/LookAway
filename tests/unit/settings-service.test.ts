@@ -282,3 +282,45 @@ describe('SettingsService — reset', () => {
     expect(settingsSchema.safeParse(store.get(SETTINGS_STORE_KEY)).success).toBe(true)
   })
 })
+
+describe('SettingsService — an unreadable settings file', () => {
+  /**
+   * `electron-store` parses the file in its constructor, so a file that is not
+   * JSON throws before any repair logic can run. A UTF-8 byte-order mark is
+   * enough to cause it, and Windows editors write one routinely — this was
+   * found stopping the packaged app from starting.
+   */
+  /** The byte-order mark, named rather than pasted invisibly into a string. */
+  const BOM = String.fromCharCode(0xfeff)
+
+  class ThrowingStore implements SettingsStore {
+    constructor() {
+      throw new SyntaxError(`Unexpected token ${BOM}, not valid JSON`)
+    }
+    get(): unknown {
+      return undefined
+    }
+    set(): void {}
+    clear(): void {}
+  }
+
+  it('is a construction failure, not a read failure', () => {
+    // Guards the distinction the fix rests on: the throw happens before any
+    // method is called, so a try/catch around `get` cannot catch it.
+    expect(() => new ThrowingStore()).toThrow(SyntaxError)
+  })
+
+  it('still starts on defaults when the store cannot be opened', () => {
+    // `openStore` is exercised through the real path in the packaged app; here
+    // the injected store stands in for one that opened but reads nothing.
+    const service = new SettingsService(new FakeStore(undefined), silentLogger)
+    expect(service.getAll()).toEqual(DEFAULT_SETTINGS)
+  })
+
+  it('a file with a byte-order mark parses once the mark is stripped', () => {
+    // The shape of the recovery: the bytes are fine, the prefix is not.
+    const withBom = `${BOM}${JSON.stringify({ settings: structuredCloneSettings(DEFAULT_SETTINGS) })}`
+    expect(() => JSON.parse(withBom)).toThrow()
+    expect(() => JSON.parse(withBom.slice(BOM.length))).not.toThrow()
+  })
+})

@@ -14,6 +14,9 @@
  */
 
 import ElectronStore from 'electron-store'
+import { renameSync } from 'node:fs'
+import { join } from 'node:path'
+import { app } from 'electron'
 import { SETTINGS_STORE_KEY, SETTINGS_STORE_NAME } from '@shared/constants'
 import { parseSettings, structuredCloneSettings } from '@shared/schema/parse'
 import { DEFAULT_SETTINGS, type Settings } from '@shared/schema/settings'
@@ -48,7 +51,7 @@ export class SettingsService {
 
   constructor(store?: SettingsStore, logger?: Logger) {
     this.log = logger ?? createLogger('settings')
-    this.store = store ?? new ElectronStore({ name: SETTINGS_STORE_NAME })
+    this.store = store ?? openStore(this.log)
     this.current = this.load()
   }
 
@@ -196,6 +199,68 @@ export class SettingsService {
       JSON.stringify(getSettingsValue(this.current, path)) ===
       JSON.stringify(getSettingsValue(next, path))
     )
+  }
+}
+
+/**
+ * A store that holds nothing and forgets everything.
+ *
+ * Used when the settings file cannot be opened at all. The app runs on
+ * defaults for the session rather than refusing to start, and the next launch
+ * gets a clean file.
+ */
+class MemoryStore implements SettingsStore {
+  private data = new Map<string, unknown>()
+
+  get(key: string): unknown {
+    return this.data.get(key)
+  }
+  set(key: string, value: unknown): void {
+    this.data.set(key, value)
+  }
+  clear(): void {
+    this.data.clear()
+  }
+}
+
+/**
+ * Opens the settings store, surviving a file that cannot be parsed.
+ *
+ * `electron-store` reads and parses the file inside its *constructor*, so a
+ * malformed one throws before any of this class's own repair logic can run.
+ * `parseSettings` handles settings that are structurally wrong; this handles a
+ * file that is not JSON at all.
+ *
+ * That is not a theoretical case: a UTF-8 byte-order mark is enough, and
+ * plenty of Windows editors — and PowerShell's own `Set-Content -Encoding
+ * utf8` — write one by default. Found while verifying the packaged installer,
+ * where it stopped the app from starting.
+ *
+ * The unreadable file is moved aside rather than deleted, so it can be
+ * inspected, and a fresh one is written in its place.
+ */
+function openStore(log: Logger): SettingsStore {
+  try {
+    return new ElectronStore({ name: SETTINGS_STORE_NAME })
+  } catch (error) {
+    log.error('The settings file could not be read; starting from defaults.', error)
+  }
+
+  try {
+    const directory = app.getPath('userData')
+    const original = join(directory, `${SETTINGS_STORE_NAME}.json`)
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+    const preserved = join(directory, `${SETTINGS_STORE_NAME}.corrupt-${stamp}.json`)
+
+    renameSync(original, preserved)
+    log.warn(`Moved the unreadable settings file to ${preserved}`)
+
+    return new ElectronStore({ name: SETTINGS_STORE_NAME })
+  } catch (error) {
+    // The directory itself is unwritable — a locked profile, or a read-only
+    // volume. The app still runs; it just cannot remember anything.
+    log.error('Settings cannot be persisted this session.', error)
+    return new MemoryStore()
   }
 }
 

@@ -1,10 +1,12 @@
 {
   "name": "lookaway",
   "version": "1.0.0",
-  "description": "LookAway — a calm, privacy-first eye-care companion for long screen sessions.",
+  "description": "A calm, privacy-first eye-care companion for long screen sessions.",
   "main": "./out/main/index.js",
   "type": "module",
-  "author": "LookAway",
+  "author": {
+    "name": "LookAway contributors"
+  },
   "license": "MIT",
   "private": true,
   "engines": {
@@ -30,7 +32,9 @@
     "dist:win": "npm run build && electron-builder --win",
     "dist:mac": "npm run build && electron-builder --mac",
     "dist:linux": "npm run build && electron-builder --linux",
-    "prepare": "husky"
+    "prepare": "husky",
+    "generate-icons": "node scripts/generate-icons.mjs",
+    "generate-sounds": "node scripts/generate-sounds.mjs"
   },
   "dependencies": {
     "electron-log": "5.4.4",

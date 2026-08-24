@@ -120,6 +120,16 @@ export class WindowManager {
 
     window.webContents.on('console-message', (event) => {
       const text = `[${id}] ${event.message}`
+
+      // MediaPipe's WASM runtime writes its own severity into the message and
+      // sends the lot to stderr, so an "INFO:" line arrives labelled as an
+      // error. Logging it as one puts false alarms in the log people read when
+      // something has actually gone wrong.
+      if (event.level === 'error' && /^INFO:/.test(event.message)) {
+        this.log.info(text)
+        return
+      }
+
       if (event.level === 'error') this.log.error(text)
       else if (event.level === 'warning') this.log.warn(text)
       else if (verbose) this.log.debug(text)

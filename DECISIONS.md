@@ -787,3 +787,71 @@ reporting window bounds and visibility, a profiler reading process CPU, a test c
 from the shipped tokens. Screenshots were useful for judging _design_; they were the wrong
 instrument for judging _correctness_, and the numeric checks are both more reliable and repeatable
 in CI.
+
+## Phase 11 — Packaging
+
+### D83. A settings file that is not JSON stopped the app from starting
+
+Found by verifying the installer, and the most valuable thing this phase turned up.
+
+`electron-store` reads and parses the settings file inside its **constructor**. `SettingsService`
+had a try/catch around `store.get()`, which is too late — the throw happens before any method is
+called. A file that is not valid JSON therefore took the app down at boot, with nothing but an
+unhandled rejection in the log.
+
+The trigger was mundane: a UTF-8 byte-order mark. PowerShell's `Set-Content -Encoding utf8` writes
+one, as do several Windows editors. `parseSettings` handles settings that are structurally wrong;
+this needed handling a file that is not JSON at all.
+
+`openStore` now catches it, moves the unreadable file aside as
+`settings.corrupt-<timestamp>.json` rather than deleting it, and starts fresh. If even that fails —
+a locked profile, a read-only volume — it falls back to an in-memory store, so the app runs and
+simply cannot remember anything. Verified end to end against the packaged build with a genuinely
+corrupt file in place.
+
+### D84. The `.ico` is generated, not converted
+
+electron-builder can derive a Windows icon from a PNG, but the sizes it picks are its own.
+`generate-icons.mjs` now writes a proper multi-resolution `.ico` — 16, 32, 48, 64, 128 and 256 —
+chosen for where Windows actually uses them: the taskbar and title bar, the desktop, and the large
+view in Explorer and the installer. Same reasoning as the sounds and the tray icons: the artwork
+in the shipped installer is something this repository produced.
+
+### D85. Uninstalling asks before deleting user data
+
+`deleteAppDataOnUninstall` is either true or false, and both are wrong. Keeping data silently
+leaves a stale config for the next install to inherit; deleting it silently loses thirty days of
+history on what may have been a reinstall. `installer.nsh` asks, defaults to keeping on a silent
+uninstall, and skips the question entirely during an upgrade.
+
+It also closes a running instance before replacing files — without which the installer either
+fails on a locked executable or leaves the old version running against new resources — and removes
+the login-item registry value whatever the user chose about their data, because leaving it would
+have Windows try to launch an application that is gone.
+
+### D86. What was verified, and on what
+
+The full Windows cycle was run against the real installer: silent install, install directory,
+Start Menu and desktop shortcuts, uninstall registry entry, launch from the Start Menu shortcut,
+launch-at-login registering the correct path in `HKCU\...\Run`, and a silent uninstall that left
+nothing behind but the user data it was told to keep.
+
+The packaged app was also confirmed to load the vision runtime from `process.resourcesPath` —
+`Loaded the vision runtime (15.8 MB)`, MediaPipe initialised, a capture completed — which is the
+part of the resource layout that only packaging exercises.
+
+**Not verified here:** the macOS `.dmg` and the Linux `AppImage`. `dist:linux` packages correctly
+(`release/linux-unpacked/` is complete, resources and all) but the AppImage step itself needs
+symlinks, which Windows refuses without elevation; `dist:mac` needs macOS for the universal binary
+and the `.icns`. Both configurations are written and reviewed, and neither has been run.
+
+### D87. Nothing is signed, and the README says so
+
+Signing needs certificates this project does not have. Rather than leave users to discover it,
+the README states what each platform does on first run and how to get past it — SmartScreen on
+Windows, Gatekeeper's outright refusal on macOS with both ways round it, and `chmod +x` for the
+AppImage.
+
+The macOS entitlements request the camera and nothing else. `com.apple.security.network.client` is
+deliberately absent: the app makes no network requests, and its absence means the sandbox would
+refuse one even if some dependency tried.

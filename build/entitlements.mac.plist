@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!--
+    Glasses mode opens the camera. Without this entitlement the hardened
+    runtime denies access before macOS even shows the permission prompt.
+  -->
+  <key>com.apple.security.device.camera</key>
+  <true/>
+
+  <!--
+    Electron's V8 needs both of these under the hardened runtime. They are the
+    standard pair for any Electron app and are not specific to this one.
+  -->
+  <key>com.apple.security.cs.allow-jit</key>
+  <true/>
+  <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+  <true/>
+
+  <!--
+    Deliberately absent: com.apple.security.network.client and
+    .network.server. The app makes no network requests, and saying so in the
+    entitlements is the strongest form of that claim — the sandbox would refuse
+    one even if a dependency tried.
+  -->
+</dict>
+</plist>

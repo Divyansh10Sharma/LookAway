@@ -12,7 +12,9 @@
  *   resources/tray/tray@2x.png         32px, coloured
  *   resources/tray/trayTemplate.png    16px, black + alpha — macOS inverts these
  *   resources/tray/trayTemplate@2x.png 32px, black + alpha
- *   build/icon.png                     512px app icon
+ *   build/icon.png                     1024px — the source electron-builder
+ *                                      converts for macOS and Linux
+ *   build/icon.ico                     multi-resolution Windows icon
  */
 
 import { deflateSync } from 'node:zlib'
@@ -73,6 +75,45 @@ function encodePng(size, rgba) {
     chunk('IDAT', deflateSync(raw, { level: 9 })),
     chunk('IEND', Buffer.alloc(0)),
   ])
+}
+
+/**
+ * Packs several PNGs into a Windows `.ico`.
+ *
+ * Written here rather than left to electron-builder's converter so the icon in
+ * the installer, the taskbar and the uninstall list is one this repository
+ * produced, at sizes chosen for where Windows actually uses them: 16 and 32 for
+ * the taskbar and title bar, 48 for the desktop, 256 for the large view in
+ * Explorer and the installer.
+ *
+ * Every entry is PNG-encoded, which Windows has accepted at all sizes since
+ * Vista and which keeps the alpha channel intact.
+ */
+function encodeIco(images) {
+  const count = images.length
+  const header = Buffer.alloc(6)
+  header.writeUInt16LE(0, 0) // reserved
+  header.writeUInt16LE(1, 2) // type: icon
+  header.writeUInt16LE(count, 4)
+
+  const directory = Buffer.alloc(16 * count)
+  let offset = 6 + 16 * count
+
+  images.forEach(({ size, png }, index) => {
+    const entry = index * 16
+    // 256 is stored as 0: the field is one byte and 256 does not fit.
+    directory[entry] = size >= 256 ? 0 : size
+    directory[entry + 1] = size >= 256 ? 0 : size
+    directory[entry + 2] = 0 // palette entries
+    directory[entry + 3] = 0 // reserved
+    directory.writeUInt16LE(1, entry + 4) // colour planes
+    directory.writeUInt16LE(32, entry + 6) // bits per pixel
+    directory.writeUInt32LE(png.length, entry + 8)
+    directory.writeUInt32LE(offset, entry + 12)
+    offset += png.length
+  })
+
+  return Buffer.concat([header, directory, ...images.map(({ png }) => png)])
 }
 
 // ------------------------------------------------------------- the eye shape
@@ -153,5 +194,17 @@ write('resources/tray/tray.png', 16, ACCENT)
 write('resources/tray/tray@2x.png', 32, ACCENT)
 write('resources/tray/trayTemplate.png', 16, BLACK)
 write('resources/tray/trayTemplate@2x.png', 32, BLACK)
-write('build/icon.png', 512, ACCENT)
+
+// macOS wants 1024 for the largest slice of its .icns; electron-builder
+// downsamples from this one source for both macOS and Linux.
+write('build/icon.png', 1024, ACCENT)
+
+const icoSizes = [16, 32, 48, 64, 128, 256]
+const ico = encodeIco(
+  icoSizes.map((size) => ({ size, png: encodePng(size, renderIcon(size, ACCENT)) })),
+)
+mkdirSync(join(ROOT, 'build'), { recursive: true })
+writeFileSync(join(ROOT, 'build', 'icon.ico'), ico)
+console.log(`  build/icon.ico (${icoSizes.join(', ')}px — ${(ico.length / 1024).toFixed(1)} kB)`)
+
 console.log('Done.')
