@@ -222,3 +222,44 @@ async function findWindow(pattern: RegExp): Promise<Page> {
   }
   throw new Error(`no page matching ${pattern}`)
 }
+
+test('a global shortcut can be rebound by pressing the new combination', async () => {
+  await waitForWindow(/Set up LookAway/i)
+  const wizard = await app.firstWindow()
+  await wizard.getByRole('button', { name: /Skip setup/i }).click()
+  await waitForWindow(/LookAway timer/i)
+
+  await app.evaluate(async ({ BrowserWindow }) => {
+    BrowserWindow.getAllWindows()
+      .find((window) => window.getTitle() === 'LookAway')
+      ?.show()
+  })
+
+  const dashboard = await waitForDashboard()
+  await dashboard.getByRole('button', { name: 'Settings' }).click()
+
+  const capture = dashboard.getByRole('button', { name: 'Take a break now' })
+  await capture.scrollIntoViewIfNeeded()
+  await expect(capture).toBeVisible()
+
+  // Click to start recording, then press the combination.
+  await capture.click()
+  await expect(dashboard.getByText('Press keys…')).toBeVisible()
+  await dashboard.keyboard.press('Control+Alt+K')
+
+  // The recorded accelerator reaches the main process, which registers it and
+  // reports back — the row shows "Working" only if the OS actually granted it.
+  await expect
+    .poll(
+      async () =>
+        app.evaluate(async ({ BrowserWindow }) => {
+          const main = BrowserWindow.getAllWindows().find((w) => w.getTitle() === 'LookAway')
+          if (!main) return null
+          return main.webContents.executeJavaScript(
+            `window.lookaway.settings.getAll().then((s) => s.shortcuts.breakNow)`,
+          ) as Promise<string>
+        }),
+      { timeout: 10_000, message: 'the new accelerator was never persisted' },
+    )
+    .toBe('CmdOrCtrl+Alt+K')
+})

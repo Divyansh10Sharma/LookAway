@@ -93,6 +93,7 @@ export class OverlayService {
     )
 
     this.applyClickThrough()
+    this.applyContentProtection()
     this.maybeShowCoachMark({ ...position, ...size })
     this.log.info(`Overlay shown at ${position.x},${position.y}`)
   }
@@ -204,6 +205,19 @@ export class OverlayService {
     const window = this.window()
     if (!window) return
     window.setIgnoreMouseEvents(ignore, { forward: true })
+  }
+
+  /**
+   * Hides the widget from screen recordings and shared screens.
+   *
+   * Supported on Windows and macOS; on Linux the call is accepted and does
+   * nothing, which is why the setting says "where the platform supports it"
+   * rather than promising.
+   */
+  applyContentProtection(): void {
+    const window = this.window()
+    if (!window) return
+    window.setContentProtection(this.deps.settings.get('overlay.excludeFromCapture'))
   }
 
   applyWorkspaceVisibility(): void {

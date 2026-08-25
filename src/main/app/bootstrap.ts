@@ -22,6 +22,7 @@ import { ShortcutService } from '@main/services/ShortcutService'
 import { IdleService } from '@main/services/IdleService'
 import { FullscreenWatcher } from '@main/services/FullscreenWatcher'
 import { StatsService } from '@main/services/StatsService'
+import { UpdateService } from '@main/services/UpdateService'
 import { GlassesService } from '@main/services/GlassesService'
 import { NotificationService } from '@main/services/NotificationService'
 import { ModelLoader } from '@main/services/ModelLoader'
@@ -75,6 +76,7 @@ export class Application {
   private idle: IdleService | null = null
   private fullscreen: FullscreenWatcher | null = null
   private stats: StatsService | null = null
+  private updates: UpdateService | null = null
   private glasses: GlassesService | null = null
   private readonly models = new ModelLoader()
 
@@ -132,6 +134,8 @@ export class Application {
     const idle = new IdleService({ timer })
     const fullscreen = new FullscreenWatcher({ settings, timer })
     const stats = new StatsService({ settings, timer, appVersion: app.getVersion() })
+    // Wired but off; see the note at the top of UpdateService.
+    const updates = new UpdateService()
 
     const glasses = new GlassesService({
       settings,
@@ -168,6 +172,7 @@ export class Application {
     this.idle = idle
     this.fullscreen = fullscreen
     this.stats = stats
+    this.updates = updates
     this.glasses = glasses
 
     shortcuts.onChange((statuses) =>
@@ -195,6 +200,7 @@ export class Application {
     idle.start()
     fullscreen.start()
     stats.start()
+    void updates.start()
     void this.applyAutoLaunch(settings.get('launchAtLogin'))
 
     /**
@@ -227,6 +233,7 @@ export class Application {
   stop(): void {
     this.registry.dispose()
     this.glasses?.dispose()
+    this.updates?.dispose()
     this.stats?.dispose()
     this.fullscreen?.dispose()
     this.idle?.dispose()
@@ -364,6 +371,7 @@ export class Application {
     if (changed.includes('overlay.visible')) overlay.sync()
     if (changed.includes('overlay.size')) overlay.applySize()
     if (changed.includes('overlay.clickThrough')) overlay.applyClickThrough()
+    if (changed.includes('overlay.excludeFromCapture')) overlay.applyContentProtection()
     if (changed.includes('overlay.showOnAllWorkspaces')) overlay.applyWorkspaceVisibility()
   }
 }

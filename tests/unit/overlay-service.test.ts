@@ -34,6 +34,7 @@ class FakeWindow {
   bounds: Bounds
   readonly boundsHistory: Bounds[] = []
   ignoreMouseCalls: Array<{ ignore: boolean }> = []
+  contentProtectionCalls: boolean[] = []
   workspaceCalls = 0
   destroyed = false
 
@@ -52,6 +53,10 @@ class FakeWindow {
 
   setIgnoreMouseEvents(ignore: boolean): void {
     this.ignoreMouseCalls.push({ ignore })
+  }
+
+  setContentProtection(enabled: boolean): void {
+    this.contentProtectionCalls.push(enabled)
   }
 
   setVisibleOnAllWorkspaces(): void {
@@ -222,6 +227,18 @@ describe('showing and hiding', () => {
     const first = windows.window
     service.show()
     expect(windows.window).toBe(first)
+  })
+
+  it('applies screen-capture hiding as soon as the window exists', () => {
+    const { service, window } = makeService({ overlay: { excludeFromCapture: true } })
+    service.show()
+    expect(window.contentProtectionCalls).toContain(true)
+  })
+
+  it('leaves the widget visible in recordings by default', () => {
+    const { service, window } = makeService()
+    service.show()
+    expect(window.contentProtectionCalls).toEqual([false])
   })
 
   it('applies click-through as soon as the window exists', () => {

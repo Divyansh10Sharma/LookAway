@@ -33,6 +33,7 @@ import {
 import { useState } from 'react'
 import { Modal } from '@renderer/components/ui'
 import { GlassesPanel } from '../components/GlassesPanel'
+import { ShortcutSettings } from '../components/ShortcutSettings'
 
 export interface SettingsPageProps {
   readonly settings: Settings
@@ -316,6 +317,21 @@ export function SettingsPage({ settings, writer }: SettingsPageProps): React.JSX
         />
 
         <SettingRow
+          label="Hide from screen sharing"
+          description="Keeps the widget out of recordings and shared screens. Windows and macOS only."
+          htmlFor="overlay-capture"
+          control={
+            <Toggle
+              id="overlay-capture"
+              label="Hide from screen sharing"
+              checked={settings.overlay.excludeFromCapture}
+              disabled={!settings.overlay.visible}
+              onChange={(value) => write('overlay.excludeFromCapture', value)}
+            />
+          }
+        />
+
+        <SettingRow
           label="Show on every desktop"
           description="Keeps the widget visible as you switch workspaces."
           htmlFor="overlay-workspaces"
@@ -413,6 +429,8 @@ export function SettingsPage({ settings, writer }: SettingsPageProps): React.JSX
       </Card>
 
       <GlassesPanel settings={settings} write={write} />
+
+      <ShortcutSettings settings={settings} write={write} />
 
       {/* ------------------------------------------------------- appearance */}
       <Card>

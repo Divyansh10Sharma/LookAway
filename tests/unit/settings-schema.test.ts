@@ -140,7 +140,8 @@ describe('migrations', () => {
     // Someone upgrading has been running the app for a while; explaining where
     // it went when minimised would be noise, not help.
     const outcome = migrate({ version: 1, theme: 'dark' })
-    expect(outcome.data['version']).toBe(2)
+    // The chain runs to the end, not just one step.
+    expect(outcome.data['version']).toBe(CURRENT_SETTINGS_VERSION)
     expect(outcome.data['hints']).toEqual({
       trayBalloonShown: true,
       overlayCoachMarkShown: true,
@@ -165,6 +166,16 @@ describe('migrations', () => {
     expect(outcome.fromVersion).toBe(0)
     expect(outcome.data['version']).toBe(CURRENT_SETTINGS_VERSION)
     expect(outcome.data['hints']).toBeDefined()
+  })
+
+  it('defaults screen-capture hiding to off for an upgrading user', () => {
+    // Silently changing what someone's screen shares look like would be a
+    // surprise, so this starts off for everyone.
+    const outcome = migrate({ version: 2, overlay: { visible: true } })
+    expect(outcome.data['version']).toBe(CURRENT_SETTINGS_VERSION)
+    expect((outcome.data['overlay'] as Record<string, unknown>)['excludeFromCapture']).toBe(false)
+    // And it keeps what was already there.
+    expect((outcome.data['overlay'] as Record<string, unknown>)['visible']).toBe(true)
   })
 
   it('is a no-op for a store already at the current version', () => {

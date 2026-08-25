@@ -897,3 +897,61 @@ runtime itself might do.
 So it was also checked live — `Get-NetTCPConnection` filtered to the app's own process IDs while
 it ran, which reported no external connections at all. Two different kinds of evidence for the
 claim the README makes most loudly.
+
+## Phase 12b — Closing the gaps a file-tree audit found
+
+Asked whether anything was left, I compared the spec's file tree in §4 against what actually
+existed rather than answering from memory. Three things were missing, two of them plainly
+specified.
+
+### D92. `UpdateService` existed only as a comment referring to it
+
+SPEC.md §4 lists `services/UpdateService.ts`, `electron-updater` was installed in Phase 1, and
+`electron-builder.yml` carried the line "electron-updater is wired but disabled by default (see
+UpdateService)". The file did not exist. That comment had been untrue since Phase 11.
+
+It now exists, and is inert by construction rather than by a flag: `electron-updater` is behind a
+dynamic `import()` that never runs while updates are disabled, so the module is not even loaded.
+That matters here more than it usually would — this is the one file in the app that could
+legitimately open a network connection, and `network-purity.test.ts` cannot help with a dependency
+that does it internally.
+
+It stays off for two reasons, both recorded in the file: there is no publish feed configured, and
+the app is unsigned. An update channel that cannot verify what it downloaded is worse than no
+update channel.
+
+### D93. Shortcuts were rebindable, but only by editing a JSON file
+
+SPEC.md §7 asks for rebinding "via a key-capture component, detect conflicts, and handle
+registration failure gracefully with an inline warning". Conflict detection and the inline warning
+had been done in Phase 6; the key-capture component had not. The accelerators were reachable
+through `settings:set` and nothing in the UI wrote to them.
+
+`ShortcutInput` records a combination by listening for it, swallowing every key press while it does
+— including ones the OS would otherwise act on, so recording `Ctrl+W` does not close the window on
+the way past. It refuses a plain key with no modifier, because registering one would take that key
+away from every application on the machine.
+
+The accelerator logic moved to `shared/utils/accelerator.ts` so the capture box and the main
+process share one definition. They have to agree: the alternative is a UI that records shortcuts
+the main process then rejects. A test asserts exactly that round trip, and an e2e test drives the
+real control — click, press `Ctrl+Alt+K`, and confirm `CmdOrCtrl+Alt+K` was persisted.
+
+### D94. `setContentProtection` was the third gap, and it was cheap
+
+SPEC.md §5 calls it optional. It is one API call, one setting and one migration, and it is a real
+privacy nicety — the widget disappears from screen shares and recordings. Schema version 3 adds
+`overlay.excludeFromCapture`, defaulting to off for upgrading users as well as new ones: silently
+changing what somebody's screen shares look like would be a surprise, not a feature.
+
+Supported on Windows and macOS. On Linux the call is accepted and does nothing, which is why the
+setting's description says "where the platform supports it" rather than promising.
+
+### D95. Auditing beats remembering
+
+All three had been through a phase summary that said the phase was complete, and I believed it.
+What found them was `ls`, and a loop checking each filename the spec lists. Two of the three were
+explicit requirements; one was referenced by name in a config comment I had written myself.
+
+Worth recording as a working note: at the end of a long build, compare the artefact to the
+specification directly. Recollection of having done something is not evidence that it is there.

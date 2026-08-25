@@ -18,9 +18,11 @@ import { globalShortcut } from 'electron'
 import type { ShortcutAction, ShortcutProblem, ShortcutStatus } from '@shared/types/shortcuts'
 import type { SettingsService } from '@main/services/SettingsService'
 import type { TimerService } from '@main/services/TimerService'
+import { looksLikeAccelerator } from '@shared/utils/accelerator'
 import { createLogger, type Logger } from '@main/app/logging'
 
 export type { ShortcutAction, ShortcutProblem, ShortcutStatus }
+export { looksLikeAccelerator }
 
 export const SHORTCUT_LABELS: Record<ShortcutAction, string> = {
   toggleTimer: 'Pause or resume the timer',
@@ -50,24 +52,6 @@ const electronBackend: ShortcutBackend = {
   isRegistered: (accelerator) => globalShortcut.isRegistered(accelerator),
   unregister: (accelerator) => globalShortcut.unregister(accelerator),
   unregisterAll: () => globalShortcut.unregisterAll(),
-}
-
-/**
- * A rough sanity check before handing a string to the OS.
- *
- * Electron throws on a malformed accelerator rather than returning false, and
- * an exception during bootstrap over a bad settings value would be a poor
- * trade. Anything that passes this and still fails is reported as `invalid`.
- */
-export function looksLikeAccelerator(value: string): boolean {
-  if (value.trim() === '') return false
-  const parts = value.split('+').map((part) => part.trim())
-  if (parts.some((part) => part === '')) return false
-  // A bare modifier is not a shortcut.
-  const last = parts[parts.length - 1] ?? ''
-  return !/^(cmd|command|control|ctrl|cmdorctrl|commandorcontrol|alt|option|shift|super|meta)$/i.test(
-    last,
-  )
 }
 
 export class ShortcutService {

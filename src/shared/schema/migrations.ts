@@ -34,9 +34,26 @@ const migrateV1ToV2: SettingsMigration = (input) => {
   }
 }
 
+/**
+ * Version 3 added `overlay.excludeFromCapture`, which hides the widget from
+ * screen recordings. It defaults to off for everyone: someone upgrading has
+ * been seeing the widget in their recordings all along, and silently changing
+ * what their screen shares look like would be a surprise.
+ */
+const migrateV2ToV3: SettingsMigration = (input) => {
+  const overlay = input['overlay']
+  const existing = typeof overlay === 'object' && overlay !== null ? overlay : {}
+  return {
+    ...input,
+    version: 3,
+    overlay: { excludeFromCapture: false, ...existing },
+  }
+}
+
 export const MIGRATIONS: Readonly<Record<number, SettingsMigration>> = Object.freeze({
   0: migrateV0ToV1,
   1: migrateV1ToV2,
+  2: migrateV2ToV3,
 })
 
 /** Reads the `version` field off raw store data, treating anything odd as v0. */

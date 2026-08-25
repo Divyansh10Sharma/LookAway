@@ -13,7 +13,7 @@ import { LIMITS } from '../constants'
  * Bump this whenever the persisted shape changes, and add the matching entry to
  * {@link MIGRATIONS}. Version 0 means "written before versioning existed".
  */
-export const CURRENT_SETTINGS_VERSION = 2
+export const CURRENT_SETTINGS_VERSION = 3
 
 export const themeSchema = z.enum(['system', 'light', 'dark'])
 export const accentSchema = z.enum(['blue', 'violet', 'emerald', 'amber', 'rose'])
@@ -58,6 +58,8 @@ export const overlaySettingsSchema = z.object({
   size: overlaySizeSchema,
   clickThrough: z.boolean(),
   showOnAllWorkspaces: z.boolean(),
+  /** Hides the widget from screen recordings and shared screens. */
+  excludeFromCapture: z.boolean(),
   /** Keyed by a hash of the current display layout — see DisplayService. */
   positions: z.record(z.string(), overlayPositionSchema),
 })
@@ -169,6 +171,7 @@ export const DEFAULT_SETTINGS: Settings = Object.freeze({
     size: 'expanded',
     clickThrough: false,
     showOnAllWorkspaces: true,
+    excludeFromCapture: false,
     positions: {},
   },
   glasses: {
