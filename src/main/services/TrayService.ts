@@ -13,12 +13,11 @@
  * a native menu every second is not.
  */
 
-import { Tray, nativeImage } from 'electron'
+import { app, Menu, Tray, nativeImage } from 'electron'
 import { join } from 'node:path'
 import { APP_NAME } from '@shared/constants'
 import { formatCountdown } from '@shared/utils/format'
 import type { TimerSnapshot } from '@shared/types/timer'
-import { Menu } from 'electron'
 import { buildAppMenuTemplate, type AppMenuDeps } from '@main/windows/appMenu'
 import type { SettingsService } from '@main/services/SettingsService'
 import type { TimerService } from '@main/services/TimerService'
@@ -32,11 +31,20 @@ export interface TrayServiceDeps extends AppMenuDeps {
   readonly iconDirectory?: string
 }
 
-/** In development the resources folder sits at the project root. */
+/**
+ * Where the tray icons live: alongside the packaged app, or at the project
+ * root when running from source.
+ *
+ * Keyed on `app.isPackaged`, matching `ModelLoader`. An earlier version tested
+ * `ELECTRON_RENDERER_URL` instead, which is only set by the dev *server* — so
+ * `electron-vite preview`, which runs the production bundles from the project
+ * directory, took the packaged branch and looked for the icons inside
+ * Electron's own resources folder. The app started without a tray.
+ */
 function defaultIconDirectory(): string {
-  return process.env['ELECTRON_RENDERER_URL']
-    ? join(process.cwd(), 'resources', 'tray')
-    : join(process.resourcesPath, 'tray')
+  return app.isPackaged
+    ? join(process.resourcesPath, 'tray')
+    : join(process.cwd(), 'resources', 'tray')
 }
 
 /** The tooltip line: what the user sees on hover, in a few words. */

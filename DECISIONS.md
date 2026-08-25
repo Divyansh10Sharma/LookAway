@@ -855,3 +855,45 @@ AppImage.
 The macOS entitlements request the camera and nothing else. `com.apple.security.network.client` is
 deliberately absent: the app makes no network requests, and its absence means the sandbox would
 refuse one even if some dependency tried.
+
+## Phase 12 — Docs and final QA
+
+### D88. The tray icon path used the wrong signal for "am I packaged?"
+
+`TrayService` tested `process.env.ELECTRON_RENDERER_URL`, which is set only by the _dev server_.
+`electron-vite preview` runs the production bundles from the project directory without it, so the
+check took the packaged branch and looked for the icons inside Electron's own resources folder.
+The app started with no tray at all — logged, survivable, and silently wrong.
+
+`ModelLoader` had used `app.isPackaged` all along. Both now do. The lesson is narrow but general:
+an environment variable set by one particular tool is not the same question as "is this a packaged
+build", and only the second one has a reliable answer.
+
+Found while running the acceptance checklist rather than by a test, because no test runs the app
+through `preview`.
+
+### D89. Playwright's `close()` cannot end an app that outlives its windows
+
+The e2e teardown hung for a minute and then failed. `electronApp.close()` shuts every window and
+waits for the process to exit — but this app deliberately keeps running with no windows open, which
+is the entire point of minimise-to-tray. So `close()` waits for something that will never happen.
+
+Teardown now calls `app.exit(0)` through `evaluate` first. Worth recording because the failure
+looks like a bug in the app and is in fact a correct behaviour meeting a test-harness assumption.
+
+### D90. The e2e assertions run in the main process
+
+Everything the end-to-end suite actually cares about — always-on-top, non-movable, sized to its
+content, one break window per display — is `BrowserWindow` state, which is invisible from inside a
+renderer. `electronApp.evaluate` runs in the main process and can see all of it. The renderer-side
+Playwright API is used only for the things a user clicks.
+
+### D91. Zero network was verified twice, in different ways
+
+The static scan (`network-purity.test.ts`) proves no runtime source file imports an HTTP client or
+calls `fetch`. That is necessary but not sufficient: it says nothing about what the Electron
+runtime itself might do.
+
+So it was also checked live — `Get-NetTCPConnection` filtered to the app's own process IDs while
+it ran, which reported no external connections at all. Two different kinds of evidence for the
+claim the README makes most loudly.
